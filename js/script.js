@@ -1,6 +1,6 @@
 /* ==========================================================================
-   Gargi Pest Controls — V2 shared script
-   Modules: mobile nav, footer year, booking form (address + validation), FAQ.
+   Gargi Pest Controls — V3 shared script
+   Modules: mobile nav, footer year, booking form (validation + API), FAQ.
    ========================================================================== */
 
 (function () {
@@ -126,20 +126,26 @@
         return error === "";
     }
 
-    /**
-     * V2: still frontend-only. This handler validates input and shows a
-     * local confirmation only — it does NOT send data anywhere. Replace
-     * `submitEnquiry` with a real request (fetch to your endpoint) in V3;
-     * the rest of the form wiring can stay as is.
-     */
+    /* ---------- Booking API (V3) ---------- */
+
+    var API_BASE_URL =
+        window.GPC_API_BASE_URL || "http://localhost:5000";
+
     function submitEnquiry(data) {
-        // TODO(V3): replace with e.g.
-        // return fetch("/api/enquiry", {
-        //     method: "POST",
-        //     headers: { "Content-Type": "application/json" },
-        //     body: JSON.stringify(data)
-        // });
-        return Promise.resolve({ simulated: true });
+        return fetch(API_BASE_URL + "/api/bookings", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(data),
+        }).then(function (res) {
+            return res
+                .json()
+                .catch(function () {
+                    return {};
+                })
+                .then(function (body) {
+                    return { ok: res.ok, status: res.status, body: body };
+                });
+        });
     }
 
     function initEnquiryForm() {
@@ -147,10 +153,51 @@
         if (!form) return;
 
         var success = document.getElementById("form-success");
+        var formError = document.getElementById("form-error");
         var fields = Array.prototype.slice.call(
             form.querySelectorAll(".form-field")
         );
         var suppressBlurUntil = 0;
+
+        function setFormError(message) {
+            if (!formError) return;
+            if (message) {
+                formError.textContent = message;
+                formError.classList.add("is-visible");
+            } else {
+                formError.textContent = "";
+                formError.classList.remove("is-visible");
+            }
+        }
+
+        function showSuccess(html) {
+            if (!success) return;
+            success.innerHTML = html;
+            success.classList.add("is-visible");
+            success.setAttribute("tabindex", "-1");
+            success.focus();
+        }
+
+        function applyServerErrorDetails(details) {
+            var nameMap = {
+                preferredDate: "date",
+                preferredTime: "time",
+            };
+            var firstInvalidInput = null;
+            details.forEach(function (d) {
+                var fieldName = nameMap[d.field] || d.field;
+                var input = form.querySelector('[name="' + fieldName + '"]');
+                if (!input) return;
+                var field = input.closest(".form-field");
+                if (!field) return;
+                field.classList.add("is-invalid");
+                var errorEl = field.querySelector(".field-error");
+                if (errorEl) errorEl.textContent = d.message;
+                input.setAttribute("aria-invalid", "true");
+                if (!firstInvalidInput) firstInvalidInput = input;
+            });
+            return firstInvalidInput;
+        }
 
         var dateInput = form.querySelector('input[type="date"]');
         if (dateInput) {
@@ -198,28 +245,90 @@
                 return;
             }
 
-            var data = {};
-            fields.forEach(function (field) {
-                var input = field.querySelector("input, select, textarea");
-                if (input && input.name) data[input.name] = input.value.trim();
-            });
+           var data = {};
+           fields.forEach(function (field) {
+              var input = field.querySelector("input, select, textarea");
+              if (!input || !input.name) return;
+
+              var fieldNameMap = {
+              area: "locality",
+              date: "preferredDate",
+              time: "preferredTime",
+    };
+
+                var apiFieldName = fieldNameMap[input.name] || input.name;
+                 data[apiFieldName] = input.value.trim();
+    });
 
             var submitBtn = form.querySelector('button[type="submit"]');
-            if (submitBtn) submitBtn.disabled = true;
+            var btnLabel = submitBtn ? submitBtn.textContent : "";
+            if (submitBtn) {
+                submitBtn.disabled = true;
+                submitBtn.textContent = "Sending…";
+            }
+            setFormError("");
+            if (success) success.classList.remove("is-visible");
 
-            submitEnquiry(data).then(function () {
+            function finishRequest() {
                 suppressBlurUntil = Date.now() + 300;
-                if (submitBtn) submitBtn.disabled = false;
-                form.reset();
-                fields.forEach(function (field) {
-                    field.classList.remove("is-invalid");
-                });
-                if (success) {
-                    success.classList.add("is-visible");
-                    success.setAttribute("tabindex", "-1");
-                    success.focus();
+                if (submitBtn) {
+                    submitBtn.disabled = false;
+                    submitBtn.textContent = btnLabel;
                 }
-            });
+            }
+
+            submitEnquiry(data)
+                .then(function (result) {
+                    finishRequest();
+
+                    if (result.ok && result.body && result.body.success) {
+                        form.reset();
+                        fields.forEach(function (field) {
+                            field.classList.remove("is-invalid");
+                        });
+                        var ref =
+                            result.body.booking && result.body.booking.id
+                                ? " Reference #" + result.body.booking.id + "."
+                                : "";
+                        showSuccess(
+                            "<strong>Booking enquiry received.</strong>" +
+                                "<p>" +
+                                (result.body.message ||
+                                    "Our team will contact you to confirm the appointment.") +
+                                ref +
+                               " Your enquiry status is <strong>pending</strong> until the team confirms it — this message does not confirm an appointment.</p>"
+                                  );
+                        return;
+                    }
+
+                    if (
+                        result.body &&
+                        result.body.error &&
+                        result.body.error.code === "VALIDATION_ERROR" &&
+                        result.body.error.details
+                    ) {
+                        var first = applyServerErrorDetails(
+                            result.body.error.details
+                        );
+                        setFormError(
+                            "Please correct the highlighted fields and try again."
+                        );
+                        if (first) first.focus();
+                        return;
+                    }
+
+                    setFormError(
+                        "The booking service reported a problem (error " +
+                            result.status +
+                            "). Your enquiry was NOT sent. Please try again shortly."
+                    );
+                })
+                .catch(function () {
+                    finishRequest();
+                    setFormError(
+                        "The booking service could not be reached, so your enquiry was NOT sent. Please check your connection and try again."
+                    );
+                });
         });
     }
 

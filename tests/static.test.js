@@ -109,11 +109,23 @@ test("form fields present with labels", () => {
         if (!contact.includes('for="' + id + '"')) throw new Error("missing label " + id);
     }
 });
-test("success message present and honest (frontend-only)", () => {
-    if (!contact.includes('id="form-success"')) throw new Error("missing");
-    if (!contact.includes("submitted locally")) throw new Error("must disclose local-only submit");
-    if (!contact.includes("will be connected in a future version")) throw new Error("must disclose no online booking yet");
-    if (/your booking has been confirmed|was sent successfully to our team/i.test(contact)) throw new Error("dishonest booking claim found");
+test("success/error surfaces exist in contact.html", () => {
+    if (!contact.includes('id="form-success"')) throw new Error("missing form-success");
+    if (!contact.includes('id="form-error"')) throw new Error("missing form-error");
+});
+test("booking submit honesty (V3 API wording in js/script.js)", () => {
+    const js = read("js/script.js");
+    if (!js.includes("Booking enquiry received")) throw new Error("enquiry wording missing");
+    if (!js.includes("status is <strong>pending</strong>")) throw new Error("pending status disclosure missing");
+    if (/has been confirmed|sent successfully to our team/i.test(js)) throw new Error("dishonest claim in script.js");
+});
+test("frontend posts to the real API with honest failure handling (V3)", () => {
+    const js = read("js/script.js");
+    if (!js.includes('fetch(API_BASE_URL + "/api/bookings"')) throw new Error("API call missing");
+    if (!js.includes("could not be reached")) throw new Error("network failure handling missing");
+    if (!js.includes("NOT sent")) throw new Error("honest failure wording missing");
+    if (!exists("js/config.js")) throw new Error("js/config.js missing");
+    if (!contact.includes('src="js/config.js"')) throw new Error("config.js not loaded by contact page");
 });
 test("placeholder contact info used (no invented data)", () => {
     for (const ph of ["[ADD PHONE NUMBER]", "[ADD WHATSAPP NUMBER]", "[ADD EMAIL]", "[ADD BUSINESS ADDRESS]", "[ADD SERVICE AREA]"]) {
@@ -187,6 +199,43 @@ test("FAQ accessible accordion markup (buttons + aria-expanded + panels)", () =>
 test("booking CTA anchors point to contact.html#book on every page", () => {
     for (const page of pages) {
         if (!read(page).includes('href="contact.html#book"')) throw new Error(page + " missing #book CTA");
+    }
+});
+
+console.log("== V3 backend foundation ==");
+test("backend source files exist", () => {
+    for (const f of [
+        "backend/src/server.js",
+        "backend/src/app.js",
+        "backend/src/config/env.js",
+        "backend/src/routes/health.routes.js",
+        "backend/src/routes/booking.routes.js",
+        "backend/src/controllers/booking.controller.js",
+        "backend/src/schemas/booking.schema.js",
+        "backend/src/services/booking.service.js",
+        "backend/src/services/email.service.js",
+        "backend/src/db/database.js",
+        "backend/src/db/schema.sql",
+        "backend/src/middleware/error.middleware.js",
+        "backend/.env.example",
+        "backend/tests/health.test.js",
+        "backend/tests/booking.test.js",
+    ]) {
+        if (!exists(f)) throw new Error("missing " + f);
+    }
+});
+test("no real .env committed; template contains no secrets", () => {
+    if (exists("backend/.env")) throw new Error("backend/.env must never be committed");
+    const example = read("backend/.env.example");
+    if (!/^DATABASE_URL=$/m.test(example)) throw new Error("DATABASE_URL must be empty in template");
+    if (!/^SMTP_PASS=$/m.test(example)) throw new Error("SMTP_PASS must be empty in template");
+});
+test("booking schema defines status defaults + timestamps, no auto-confirmation", () => {
+    const sql = read("backend/src/db/schema.sql");
+    if (!sql.includes("DEFAULT 'pending'")) throw new Error("status must default to pending");
+    if (!sql.includes("created_at") || !sql.includes("updated_at")) throw new Error("timestamps missing");
+    for (const s of ["pending", "confirmed", "completed", "cancelled"]) {
+        if (!sql.includes("'" + s + "'")) throw new Error("missing status value " + s);
     }
 });
 

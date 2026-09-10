@@ -864,6 +864,21 @@ ul {
     display: block;
 }
 
+.form-error {
+    display: none;
+    margin-bottom: 1.25rem;
+    padding: 1rem 1.25rem;
+    border-radius: var(--radius-sm);
+    background: rgba(179, 38, 30, 0.08);
+    border: 1.5px solid var(--error);
+    color: var(--error);
+    font-weight: 600;
+}
+
+.form-error.is-visible {
+    display: block;
+}
+
 /* ---------- Footer ---------- */
 
 .site-footer {
@@ -1146,7 +1161,7 @@ ul {
     color: var(--text-muted);
 }
 
-.form-success strong {
+.form-success > strong {
     display: block;
     margin-bottom: 0.25rem;
     font-size: 1.02rem;

@@ -179,33 +179,67 @@ async function main() {
                     test("form: invalid phone/email/pincode/past-date rejected",
                         bad.phoneBad && bad.emailBad && bad.pinBad && bad.dateBad && bad.success === false, JSON.stringify(bad));
 
-                    const good = JSON.parse(await evaluate(
-                        "(async function(){var f=document.getElementById('enquiry-form');" +
+                    const FILL =
                         "var t=new Date();t.setDate(t.getDate()+3);var iso=t.toISOString().slice(0,10);" +
-                        "document.getElementById('service').value='general';" +
-                        "document.getElementById('message').value='Please inspect my kitchen for cockroaches.';" +
+                        "document.getElementById('name').value='Test User';" +
                         "document.getElementById('phone').value='+91 98765 43210';" +
                         "document.getElementById('email').value='test@example.com';" +
+                        "document.getElementById('service').value='general';" +
+                        "document.getElementById('message').value='Please inspect my kitchen for cockroaches.';" +
                         "document.getElementById('address').value='Flat 4, Green Residency, Near City Mall';" +
                         "document.getElementById('area').value='Green Park';" +
                         "document.getElementById('city').value='Thane';" +
                         "document.getElementById('pincode').value='400607';" +
                         "document.getElementById('date').value=iso;" +
-                        "document.getElementById('time').value='morning';" +
-                        "f.requestSubmit();" +
-                        "await new Promise(function(r){setTimeout(r,120);});" +
-                        "return JSON.stringify({success:document.getElementById('form-success').classList.contains('is-visible')," +
-                        "invalid:f.querySelectorAll('.form-field.is-invalid').length," +
-                        "reset:document.getElementById('name').value===''});})()"
-                    ));
-                    test("form: valid booking submit shows honest local-only success + resets",
-                        good.success && good.invalid === 0 && good.reset, JSON.stringify(good));
+                        "document.getElementById('time').value='morning';";
 
-                    const honest = await evaluate(
-                        "document.getElementById('form-success').textContent.indexOf('submitted locally')!==-1 && " +
-                        "document.getElementById('form-success').textContent.indexOf('will be connected in a future version')!==-1"
-                    );
-                    test("form: success message is honest (no booking/server claims)", honest === true);
+                    const good = JSON.parse(await evaluate(
+                        "(async function(){var f=document.getElementById('enquiry-form');" +
+                        "window.fetch=function(u,o){return Promise.resolve({ok:true,status:201,json:function(){return Promise.resolve({success:true,message:'Booking enquiry received. Our team will contact you to confirm the appointment.',booking:{id:42,status:'pending'}});}});};" +
+                        FILL +
+                        "f.requestSubmit();" +
+                        "await new Promise(function(r){setTimeout(r,150);});" +
+                        "var s=document.getElementById('form-success');" +
+                        "return JSON.stringify({success:s.classList.contains('is-visible')," +
+                        "invalid:f.querySelectorAll('.form-field.is-invalid').length," +
+                        "reset:document.getElementById('name').value===''," +
+                        "text:s.textContent});})()"
+                    ));
+                    test("form: valid booking submit calls API, shows pending enquiry + resets",
+                        good.success && good.invalid === 0 && good.reset &&
+                        /enquiry received/i.test(good.text) && /pending/i.test(good.text) &&
+                        /#42/.test(good.text) && !/has been confirmed/i.test(good.text),
+                        JSON.stringify(good).slice(0, 220));
+
+                    const serverErr = JSON.parse(await evaluate(
+                        "(async function(){var f=document.getElementById('enquiry-form');" +
+                        "window.fetch=function(u,o){return Promise.resolve({ok:false,status:500,json:function(){return Promise.resolve({success:false,error:{code:'INTERNAL_ERROR',message:'Internal server error'}});}});};" +
+                        FILL +
+                        "f.requestSubmit();" +
+                        "await new Promise(function(r){setTimeout(r,150);});" +
+                        "var e=document.getElementById('form-error');var s=document.getElementById('form-success');" +
+                        "return JSON.stringify({errorVisible:e.classList.contains('is-visible')," +
+                        "honest:e.textContent.indexOf('NOT sent')!==-1," +
+                        "successShown:s.classList.contains('is-visible')});})()"
+                    ));
+                    test("form: server error shows honest failure, no success claim",
+                        serverErr.errorVisible && serverErr.honest && serverErr.successShown === false,
+                        JSON.stringify(serverErr));
+
+                    const netErr = JSON.parse(await evaluate(
+                        "(async function(){var f=document.getElementById('enquiry-form');" +
+                        "window.fetch=function(u,o){return Promise.reject(new TypeError('Failed to fetch'));};" +
+                        FILL +
+                        "f.requestSubmit();" +
+                        "await new Promise(function(r){setTimeout(r,150);});" +
+                        "var e=document.getElementById('form-error');var s=document.getElementById('form-success');" +
+                        "return JSON.stringify({errorVisible:e.classList.contains('is-visible')," +
+                        "honest:e.textContent.indexOf('could not be reached')!==-1&&e.textContent.indexOf('NOT sent')!==-1," +
+                        "successShown:s.classList.contains('is-visible')});})()"
+                    ));
+                    test("form: network failure handled honestly, no silent success",
+                        netErr.errorVisible && netErr.honest && netErr.successShown === false,
+                        JSON.stringify(netErr));
 
                     const dateMin = JSON.parse(await evaluate(
                         "(function(){var d=document.querySelector('input[type=\"date\"]');" +
