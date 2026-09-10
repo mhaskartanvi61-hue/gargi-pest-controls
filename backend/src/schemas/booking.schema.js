@@ -14,6 +14,10 @@ const SERVICES = [
 
 const TIME_SLOTS = ["morning", "midday", "afternoon", "evening", "flexible"];
 
+// M8: served cities only. Palghar has been removed; no other city is accepted
+// unless explicitly approved later. Locality stays free-form and separate.
+const SERVICE_AREA_CITIES = ["Mumbai", "Thane", "Navi Mumbai"];
+
 const nameSchema = z
     .string({ message: "Please enter your full name." })
     .trim()
@@ -62,7 +66,11 @@ const citySchema = z
     .string({ message: "Please enter your city." })
     .trim()
     .min(2, "Please enter your city.")
-    .max(80, "City is too long.");
+    .max(80, "City is too long.")
+    .refine(
+        (v) => SERVICE_AREA_CITIES.some((c) => c.toLowerCase() === v.toLowerCase()),
+        "We do not currently serve your area. Please contact us to check availability."
+    );
 
 const pincodeSchema = z
     .string({ message: "Please enter a pincode." })
@@ -110,4 +118,4 @@ const bookingCreateSchema = z.object({
     message: messageSchema,
 });
 
-module.exports = { bookingCreateSchema, SERVICES, TIME_SLOTS };
+module.exports = { bookingCreateSchema, SERVICES, TIME_SLOTS, SERVICE_AREA_CITIES };

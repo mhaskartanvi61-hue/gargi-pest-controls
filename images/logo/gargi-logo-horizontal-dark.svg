@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 120" width="420" height="120" role="img" aria-label="Gargi Pest Controls">
+  <title>Gargi Pest Controls — horizontal logo (dark background)</title>
+  <defs>
+    <linearGradient id="gpcGd" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2E8B52"/>
+      <stop offset="1" stop-color="#176B3A"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Symbol -->
+  <g transform="translate(4 12)">
+    <path d="M10.4 34.3A40 40 0 0 1 85.6 34.3" stroke="#A8D64E" stroke-width="4" stroke-linecap="round" fill="none"/>
+    <path d="M10.4 34.3Q5.5 31.5 6.5 25.5Q12.5 27.5 10.4 34.3Z" fill="#A8D64E"/>
+    <path d="M85.6 34.3Q90.5 31.5 89.5 25.5Q83.5 27.5 85.6 34.3Z" fill="#A8D64E"/>
+    <path d="M59.5 32.1A23 23 0 1 0 71 52" stroke="url(#gpcGd)" stroke-width="14" stroke-linecap="round" fill="none"/>
+    <path d="M70 52H55.5" stroke="url(#gpcGd)" stroke-width="14" stroke-linecap="round" fill="none"/>
+    <path d="M48 40 58 50H38Z" fill="#F7F9F5"/>
+    <rect x="39.5" y="50" width="17" height="13" rx="1" fill="#F7F9F5"/>
+    <path d="M48 50.5V62.5M40.5 56.5H55.5" stroke="#17221C" stroke-width="2" stroke-linecap="round" fill="none"/>
+    <ellipse cx="74" cy="78" rx="3.5" ry="5" fill="#F7F9F5"/>
+    <path d="M68.5 84 79.5 70.5" stroke="#A8D64E" stroke-width="2.6" stroke-linecap="round" fill="none"/>
+  </g>
+
+  <!-- Wordmark: light text for dark surfaces -->
+  <text x="104" y="58" fill="#F7F9F5" font-family="'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" font-size="40" font-weight="700" letter-spacing="1">GARGI</text>
+  <text x="105" y="80" fill="#A8D64E" font-family="'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" font-size="15" font-weight="600" letter-spacing="6.2">PEST CONTROLS</text>
+  <text x="105" y="100" fill="rgba(247,249,245,0.75)" font-family="'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" font-size="11.5" font-weight="400">Safe Spaces &#8226; Healthy Lives</text>
+</svg>

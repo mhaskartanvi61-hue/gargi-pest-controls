@@ -1,5 +1,5 @@
 User-agent: *
 Allow: /
 
-# Placeholder domain — replace with the real domain when available.
-Sitemap: https://www.example.com/sitemap.xml
+# Deploy note: replace {{SITE_URL}} with the real production domain when the domain is finalized.
+Sitemap: {{SITE_URL}}/sitemap.xml

@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Gargi Pest Controls — V1 stylesheet
+   Gargi Pest Controls — V2 stylesheet
    Brand palette (fixed):
      --primary  #176B3A  primary green
      --dark     #17221C  dark charcoal green
@@ -253,13 +253,16 @@ ul {
 .brand__name {
     font-size: 1.15rem;
     line-height: 1.2;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
 }
 
 .brand__name span {
     display: block;
-    font-size: 0.72rem;
+    font-size: 0.62rem;
     font-weight: 600;
-    letter-spacing: 0.12em;
+    letter-spacing: 0.18em;
     text-transform: uppercase;
     color: var(--primary);
 }
@@ -322,6 +325,104 @@ ul {
 
 .header-cta {
     flex-shrink: 0;
+}
+
+/* ---------- Splash: opening logo animation ---------- */
+
+/* Rendered/hidden by js/script.js: shown once per browser session, skipped
+   for reduced-motion users or when the visitor lands on a #section anchor. */
+.gpc-splash[hidden] {
+    display: none;
+}
+
+.gpc-splash {
+    position: fixed;
+    inset: 0;
+    z-index: 500;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1rem;
+    background: var(--light);
+    padding: 1.5rem;
+    text-align: center;
+}
+
+.gpc-splash__mark {
+    width: 110px;
+    height: 110px;
+    opacity: 0;
+    animation: gpc-mark-in 450ms ease-out 120ms forwards;
+}
+
+.gpc-splash__mark .gpc-sweep {
+    stroke-dasharray: 130;
+    stroke-dashoffset: 130;
+    animation: gpc-sweep 650ms ease-out 420ms forwards;
+}
+
+.gpc-splash__mark .gpc-house,
+.gpc-splash__mark .gpc-leaves,
+.gpc-splash__mark .gpc-pest {
+    opacity: 0;
+    animation: gpc-settle 350ms ease-out 700ms forwards;
+}
+
+.gpc-splash__name {
+    font-size: clamp(1.5rem, 5vw, 2.1rem);
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--dark);
+    margin: 0;
+    opacity: 0;
+    transform: translateY(10px);
+    animation: gpc-word-in 450ms ease-out 850ms forwards;
+}
+
+.gpc-splash__name span {
+    display: block;
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0.42em;
+    color: var(--primary);
+    margin-top: 0.25rem;
+}
+
+.gpc-splash__tagline {
+    font-size: 0.95rem;
+    color: var(--text-muted);
+    margin: 0;
+    opacity: 0;
+    animation: gpc-word-in 450ms ease-out 1100ms forwards;
+}
+
+.gpc-splash.is-leaving {
+    animation: gpc-splash-out 350ms ease-in forwards;
+}
+
+@keyframes gpc-mark-in {
+    to { opacity: 1; }
+}
+
+@keyframes gpc-sweep {
+    to { stroke-dashoffset: 0; }
+}
+
+@keyframes gpc-settle {
+    to { opacity: 1; }
+}
+
+@keyframes gpc-word-in {
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+@keyframes gpc-splash-out {
+    to { opacity: 0; visibility: hidden; }
 }
 
 /* ---------- Hero ---------- */
@@ -399,6 +500,26 @@ ul {
     font-size: 0.9rem;
     color: var(--text-muted);
     margin: 0;
+}
+
+.hero__tagline {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-size: 0.92rem;
+    font-weight: 600;
+    letter-spacing: 0.05em;
+    color: var(--text-muted);
+    margin: 0 0 1.25rem;
+}
+
+.hero__tagline::before,
+.hero__tagline::after {
+    content: "";
+    width: 2.2rem;
+    height: 2px;
+    border-radius: 2px;
+    background: var(--accent);
 }
 
 /* Hero visual — pure CSS illustration panel */
@@ -763,9 +884,8 @@ ul {
     font-size: 0.95rem;
 }
 
-.info-card .placeholder {
-    color: var(--primary);
-    font-weight: 600;
+.info-card h3 + p {
+    margin-top: 0.15rem;
 }
 
 /* ---------- Forms ---------- */
@@ -900,8 +1020,17 @@ ul {
     align-items: center;
     gap: 0.6rem;
     color: var(--white);
-    font-weight: 700;
+    font-weight: 800;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
     margin-bottom: 0.9rem;
+}
+
+.footer-tagline {
+    font-size: 0.88rem;
+    letter-spacing: 0.04em;
+    color: var(--accent);
+    margin: -0.4rem 0 0.9rem;
 }
 
 .footer-brand .brand__name span {
@@ -939,9 +1068,12 @@ ul {
     font-size: 0.93rem;
 }
 
-.footer-contact .placeholder {
-    color: var(--accent);
-    font-weight: 600;
+/* Small descriptive line inside a service-area card */
+
+.area-card p {
+    margin: 0.75rem 0 0;
+    font-size: 0.94rem;
+    color: var(--text-muted);
 }
 
 .footer-bottom {
@@ -1034,15 +1166,7 @@ ul {
     background: var(--accent);
 }
 
-.area-card__more {
-    margin: 0.9rem 0 0;
-    font-size: 0.86rem;
-}
 
-.area-card__more .placeholder {
-    color: var(--primary);
-    font-weight: 600;
-}
 
 .area-availability {
     max-width: 46rem;
@@ -1396,6 +1520,13 @@ ul {
         color: var(--primary);
     }
 
+    .header-cta .btn {
+        padding: 0.5rem 1rem;
+        font-size: 0.9rem;
+    }
+}
+
+@media (max-width: 480px) {
     .header-cta {
         display: none;
     }
@@ -1464,6 +1595,12 @@ ul {
 @media (prefers-reduced-motion: reduce) {
     html {
         scroll-behavior: auto;
+    }
+
+    /* Reduced motion: skip the opening animation entirely — nearly instant,
+       static branded transition. */
+    .gpc-splash {
+        display: none !important;
     }
 
     *,

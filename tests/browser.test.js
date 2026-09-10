@@ -281,13 +281,13 @@ async function main() {
                 if (page === "services.html" && width === 1024) {
                     const cta = JSON.parse(await evaluate(
                         "(function(){var details=Array.prototype.slice.call(document.querySelectorAll('.service-detail__cta a'));" +
-                        "var allBook=details.length===8&&details.every(function(a){return a.getAttribute('href')==='contact.html#book';});" +
+                        "var allBook=details.length===9&&details.every(function(a){return a.getAttribute('href')==='contact.html#book';});" +
                         "var cards=Array.prototype.slice.call(document.querySelectorAll('.card a[href^=\"#\"]'));" +
                         "var cardTargets=cards.every(function(a){return document.getElementById(a.getAttribute('href').slice(1));});" +
                         "return JSON.stringify({count:details.length,allBook:allBook,cardTargets:cardTargets});})()"
                     ));
-                    test("services: all 8 Book CTAs point to booking, card links resolve",
-                        cta.count === 8 && cta.allBook && cta.cardTargets, JSON.stringify(cta));
+                    test("services: all 9 Book CTAs point to booking, card links resolve",
+                        cta.count === 9 && cta.allBook && cta.cardTargets, JSON.stringify(cta));
                 }
             }
         }

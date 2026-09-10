@@ -127,10 +127,14 @@ test("frontend posts to the real API with honest failure handling (V3)", () => {
     if (!exists("js/config.js")) throw new Error("js/config.js missing");
     if (!contact.includes('src="js/config.js"')) throw new Error("config.js not loaded by contact page");
 });
-test("placeholder contact info used (no invented data)", () => {
-    for (const ph of ["[ADD PHONE NUMBER]", "[ADD WHATSAPP NUMBER]", "[ADD EMAIL]", "[ADD BUSINESS ADDRESS]", "[ADD SERVICE AREA]"]) {
-        if (!contact.includes(ph)) throw new Error("missing " + ph);
+test("no fabricated contact data (placeholders removed)", () => {
+    const pages = [contact, read("index.html"), read("services.html"), read("about.html")];
+    for (const ph of ["[ADD PHONE NUMBER]", "[ADD WHATSAPP NUMBER]", "[ADD EMAIL]", "[ADD BUSINESS ADDRESS]", "[ADD SERVICE AREA]", "Placeholder contact details", "test@example"]) {
+        for (const page of pages) {
+            if (page.includes(ph)) throw new Error("leftover placeholder/fixture text: " + ph);
+        }
     }
+    if (!contact.includes("contact details coming soon")) throw new Error("honest 'coming soon' contact notice missing");
 });
 
 console.log("== V2: booking form (address-first) ==");
@@ -159,34 +163,50 @@ test("no fake payment gateway integration", () => {
     for (const bad of ["razorpay", "stripe", "paypal", "api_key", "apikey", "client_secret"]) {
         if (lower.includes(bad)) throw new Error("found " + bad);
     }
-    if (!contact.includes("Payment Options") || !contact.includes("Future functionality")) throw new Error("payment placeholder missing");
+    if (!contact.includes("Payment Options") || !contact.toLowerCase().includes("future")) throw new Error("payment future-notice missing");
 });
 
 console.log("== V2: service areas ==");
-const areas = contact + read("index.html");
-test("four primary service regions present", () => {
-    for (const region of ["Mumbai", "Thane", "Navi Mumbai", "Palghar"]) {
+const areas = contact + read("index.html") + read("services.html") + read("about.html");
+test("three served cities advertised: Mumbai, Thane, Navi Mumbai", () => {
+    for (const region of ["Mumbai", "Thane", "Navi Mumbai"]) {
         if (!areas.includes(region)) throw new Error("missing " + region);
     }
 });
-test("editable area placeholders used (no invented coverage)", () => {
-    if (!(areas.match(/\[ADD AREA — /g) || []).length) throw new Error("no editable area placeholders");
-    if (!areas.includes("[TO BE FINALIZED]")) throw new Error("missing finalization note");
+test("Palghar removed from all active frontend content", () => {
+    const active = areas + read("js/script.js") + read("css/style.css") + read("js/config.js");
+    if (/palghar/i.test(active)) throw new Error("Palghar reference found");
+});
+test("no unsupported cities advertised", () => {
+    for (const city of ["Pune", "Nashik", "Virar", "Panvel"]) {
+        if (areas.includes(city)) throw new Error("unsupported city advertised: " + city);
+    }
+});
+test("no fabricated coverage (area placeholders removed)", () => {
+    if (areas.includes("[ADD AREA") || areas.includes("[TO BE FINALIZED]")) throw new Error("leftover editable area placeholder");
+    if (!areas.includes("Service availability depends on the customer's exact address")) throw new Error("availability disclaimer missing");
 });
 test("availability depends on exact address message", () => {
-    if (!areas.includes("Service availability depends on the customer's exact address")) throw new Error("missing");
+    if (!areas.includes("availability depends on the customer's exact address") && !areas.includes("Availability depends on the customer's exact address")) throw new Error("missing");
 });
 
 console.log("== V2: service details & FAQ ==");
 const servicesPage = read("services.html");
-test("8 detailed service sections with anchors", () => {
-    for (const id of ["general-pest-control", "cockroach-control", "termite-control", "rodent-control", "mosquito-control", "ant-control", "bed-bug-control", "commercial-pest-control"]) {
+test("9 detailed service sections with anchors (approved catalog)", () => {
+    for (const id of ["general-pest-control", "cockroach-control", "termite-control", "rodent-control", "mosquito-control", "ant-control", "bed-bug-control", "commercial-pest-control", "other-pest-control"]) {
         if (!servicesPage.includes('id="' + id + '"')) throw new Error("missing section " + id);
     }
 });
 test("each service section has Book This Service CTA", () => {
     const n = (servicesPage.match(/Book This Service/g) || []).length;
-    if (n !== 8) throw new Error("found " + n);
+    if (n !== 9) throw new Error("found " + n);
+});
+test("booking form offers exactly the 9 approved service codes", () => {
+    const selectMatch = contact.match(/<select id="service"[^>]*>([\s\S]*?)<\/select>/);
+    if (!selectMatch) throw new Error("service select not found");
+    const codes = [...selectMatch[1].matchAll(/<option value="([a-z]+)">/g)].map((m) => m[1]);
+    const approved = ["general", "cockroach", "termite", "rodent", "mosquito", "ant", "bedbug", "commercial", "other"];
+    if (JSON.stringify(codes) !== JSON.stringify(approved)) throw new Error("got: " + codes.join(","));
 });
 test("FAQ accessible accordion markup (buttons + aria-expanded + panels)", () => {
     const faq = contact + read("index.html");
@@ -202,7 +222,50 @@ test("booking CTA anchors point to contact.html#book on every page", () => {
     }
 });
 
-console.log("== V3 backend foundation ==");
+console.log("== V2.1: branding, logo & splash ==");
+test("logo assets exist", () => {
+    for (const f of [
+        "images/logo/gargi-mark.svg",
+        "images/logo/gargi-mark-flat.svg",
+        "images/logo/gargi-logo-horizontal.svg",
+        "images/logo/gargi-logo-horizontal-dark.svg",
+        "favicon.svg",
+    ]) {
+        if (!exists(f)) throw new Error("missing " + f);
+    }
+});
+test("all pages reference the symbol mark and splash markup", () => {
+    for (const page of pages) {
+        const html = read(page);
+        if (!html.includes('src="images/logo/gargi-mark.svg"')) throw new Error(page + " missing brand mark");
+        if (!html.includes('id="gpc-splash"')) throw new Error(page + " missing splash");
+        if (!html.includes("Safe Spaces")) throw new Error(page + " missing tagline");
+    }
+});
+test("favicon uses the G+house symbol (not the old shield)", () => {
+    const fav = read("favicon.svg");
+    if (!fav.includes("#176B3A")) throw new Error("brand green missing");
+    if (!fav.includes("#17221C")) throw new Error("house color missing");
+    if (/M24 4 42 11v13/.test(fav)) throw new Error("old shield path still present");
+});
+test("old inline shield logo removed from active pages", () => {
+    for (const page of pages) {
+        if (read(page).includes("M24 4 42 11v13")) throw new Error("old shield in " + page);
+    }
+});
+test("opening animation: session guard, reduced-motion and hash-landing skip", () => {
+    const js = read("js/script.js");
+    if (!js.includes("gpcSplashSeen")) throw new Error("session guard missing");
+    if (!js.includes("prefers-reduced-motion")) throw new Error("reduced-motion skip missing");
+    if (!js.includes("window.location.hash")) throw new Error("hash-landing skip missing");
+});
+test("CSS provides splash styling and reduced-motion fallback", () => {
+    const css = read("css/style.css");
+    if (!css.includes(".gpc-splash")) throw new Error("splash styles missing");
+    if (!css.includes("@keyframes gpc-mark-in")) throw new Error("splash keyframes missing");
+    const rm = css.slice(css.indexOf("prefers-reduced-motion"));
+    if (!rm.includes(".gpc-splash")) throw new Error("reduced-motion splash fallback missing");
+});
 test("backend source files exist", () => {
     for (const f of [
         "backend/src/server.js",
@@ -256,11 +319,15 @@ console.log("== SEO files ==");
 test("robots.txt has Sitemap line", () => {
     if (!/Sitemap:/i.test(read("robots.txt"))) throw new Error("missing");
 });
-test("sitemap lists all 4 pages", () => {
+test("sitemap lists all 4 pages (domain-independent)", () => {
     const sm = read("sitemap.xml");
     for (const p of ["", "services.html", "about.html", "contact.html"]) {
-        if (!sm.includes("https://www.example.com/" + p)) throw new Error("missing " + (p || "/"));
+        if (!(sm.match(new RegExp("<loc>[^<]*" + (p ? p.replace(".", "\\.") : "") + "</loc>")) )) throw new Error("missing " + (p || "/"));
     }
+    if (/example\.com/i.test(sm)) throw new Error("placeholder domain still in sitemap.xml");
+});
+test("no placeholder domain in public files (robots/sitemap)", () => {
+    if (/example\.com/i.test(read("robots.txt"))) throw new Error("example.com in robots.txt");
 });
 
 console.log("\n" + passed + " passed, " + failed + " failed");

@@ -6,6 +6,63 @@
 (function () {
     "use strict";
 
+    /* ---------- Opening splash (once per browser session) ---------- */
+
+    var SPLASH_TOTAL_MS = 1800;
+    var SPLASH_LEAVE_MS = 380;
+
+    function initSplash() {
+        var splash = document.getElementById("gpc-splash");
+        if (!splash) return;
+
+        var reducedMotion =
+            window.matchMedia &&
+            window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+        // Never delay visitors heading to a specific section, users who
+        // prefer reduced motion (CSS also hides the splash), or anyone who
+        // has already seen it this browser session.
+        var targeted = !!(window.location.hash && window.location.hash.length > 1);
+        var seen = false;
+        try {
+            seen = window.sessionStorage.getItem("gpcSplashSeen") === "1";
+        } catch (err) {
+            seen = false;
+        }
+        if (reducedMotion || targeted || seen) {
+            splash.hidden = true;
+            return;
+        }
+        try {
+            window.sessionStorage.setItem("gpcSplashSeen", "1");
+        } catch (err) {
+            /* storage unavailable — splash still shows for this visit */
+        }
+
+        document.body.classList.add("has-splash");
+        splash.hidden = false;
+
+        var finished = false;
+        function finish() {
+            if (finished) return;
+            finished = true;
+            splash.classList.add("is-leaving");
+            window.setTimeout(function () {
+                splash.hidden = true;
+                splash.setAttribute("aria-hidden", "true");
+                document.body.classList.remove("has-splash");
+            }, SPLASH_LEAVE_MS);
+        }
+
+        window.setTimeout(finish, SPLASH_TOTAL_MS);
+
+        // Safety valve: if the tab was backgrounded during the animation,
+        // clear the splash as soon as the visitor returns.
+        document.addEventListener("visibilitychange", function () {
+            if (document.visibilityState === "visible") finish();
+        });
+    }
+
     /* ---------- Mobile navigation ---------- */
 
     function initMobileNav() {
@@ -88,9 +145,15 @@
                 : "Please enter your area or locality.";
         },
         city: function (value) {
-            return value.trim() !== ""
-                ? ""
-                : "Please enter your city.";
+            var v = value.trim().toLowerCase();
+            if (v === "") return "Please enter your city.";
+            // Keep in sync with SERVICE_AREA_CITIES in the backend schema:
+            // Mumbai, Thane and Navi Mumbai only.
+            var servedCities = ["mumbai", "thane", "navi mumbai"];
+            for (var i = 0; i < servedCities.length; i++) {
+                if (v === servedCities[i]) return "";
+            }
+            return "We do not currently serve your area. Please contact us to check availability.";
         },
         pincode: function (value) {
             return /^\d{6}$/.test(value.trim())
@@ -357,6 +420,7 @@
     /* ---------- Init ---------- */
 
     document.addEventListener("DOMContentLoaded", function () {
+        initSplash();
         initMobileNav();
         initFooterYear();
         initEnquiryForm();

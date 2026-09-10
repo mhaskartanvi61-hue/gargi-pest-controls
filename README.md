@@ -108,19 +108,34 @@ cd backend && npm test
 
 Accent `#A8D64E` is an accent color — never a dominant background.
 
-## Placeholders to Replace Before Going Live
+## Deployment configuration still required
 
-All editable placeholders are marked with square brackets in the HTML:
+No real contact details or production domain are published in this repository. Nothing below is invented — it must be supplied at deployment time by the business owner.
 
-- `[ADD PHONE NUMBER]`
-- `[ADD WHATSAPP NUMBER]`
-- `[ADD EMAIL]`
-- `[ADD BUSINESS ADDRESS]`
-- `[ADD SERVICE AREA]`
-- Service-area localities: `[ADD AREA — <REGION> n]`, `[TO BE FINALIZED]`
-- About page paragraphs marked `[EDITABLE PLACEHOLDER: …]`
-- `sitemap.xml` + `robots.txt` — replace `https://www.example.com/` with the real domain
-- Logo — the current shield SVG is a placeholder treatment, not official artwork
+**Public contact details (currently shown on the site as "contact details coming soon"):**
+
+- Phone and WhatsApp numbers
+- Email address
+- Business address
+- Exact locality lists per city (Mumbai, Thane, Navi Mumbai)
+
+**Site configuration:**
+
+- `sitemap.xml` and `robots.txt` use a neutral `{{SITE_URL}}` token — replace it with the real production domain at deploy time.
+- PNG favicon fallback is optional; the SVG favicon works in all modern browsers.
+
+**Backend environment (see `backend/.env.example`; never commit `backend/.env`):**
+
+- `PORT`, `NODE_ENV` — standard server settings (`NODE_ENV=production` in production).
+- `CORS_ORIGIN` — comma-separated allowlist of frontend origins (e.g. `https://YOUR-DOMAIN`). No `*`.
+- `DATABASE_URL` — PostgreSQL connection string (booking persistence).
+- `JSON_LIMIT`, `MAIL_NOTIFICATIONS_ENABLED`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` — as applicable.
+
+**Frontend environment:**
+
+- `GPC_API_BASE_URL` — set `window.GPC_API_BASE_URL` (e.g. in `js/config.js`) to the deployed API origin before `js/script.js` loads. It defaults to `http://localhost:5000` for local development only.
+
+The local development configuration keeps working unchanged: `node tests/server.js` (frontend on port 8137) plus the backend on port 5000.
 
 ## Enquiry / Booking Form (V3 — connected)
 
@@ -133,13 +148,13 @@ The UI is honest in every outcome:
 
 ## Service Areas (V2)
 
-Primary regions: **Mumbai, Thane, Navi Mumbai, Palghar**. Locality lists under each region are editable placeholders (`[ADD AREA — …]`). The site communicates: *service availability depends on the customer's exact address.*
+Primary service areas: **Mumbai, Thane, Navi Mumbai** (Palghar is no longer served; the API accepts these three cities only). The site communicates: *service availability depends on the customer's exact address.*
 
 ## Email / Payments / WhatsApp
 
 - **Email** — Nodemailer module structure exists (`backend/src/services/email.service.js`) but is disabled and unconfigured; no credentials are stored.
-- **Payments** — placeholder only (Online Payment, UPI, other — to be finalized). No gateway, keys or processing.
-- **WhatsApp** — placeholders only; no integration yet.
+- **Payments** — planned future functionality (Online Payment, UPI, other methods TBD). No gateway, keys or processing.
+- **WhatsApp** — no integration yet; a channel is planned once the number is published.
 
 ## Roadmap
 
