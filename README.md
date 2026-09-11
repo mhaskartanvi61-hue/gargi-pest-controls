@@ -39,13 +39,14 @@ backend/
 │   ├── server.js            # HTTP entrypoint (graceful shutdown)
 │   ├── app.js               # Express app: helmet, CORS allowlist, routes
 │   ├── config/env.js        # environment configuration (dotenv)
-│   ├── routes/              # /api/health, /api/bookings
-│   ├── controllers/         # request handling (service injected for tests)
-│   ├── schemas/             # Zod booking validation
-│   ├── services/            # booking persistence, email (structure only)
-│   ├── db/                  # pg pool + schema.sql (applied manually)
-│   └── middleware/          # centralized JSON error handling
-├── tests/                   # Vitest + Supertest (no real DB needed)
+│   ├── routes/              # /api/health, /api/bookings, /api/auth, /api/admin
+│   ├── controllers/         # request handling (services injected for tests)
+│   ├── schemas/             # Zod booking/admin validation
+│   ├── services/            # bookings, admin auth, email (structure only)
+│   ├── db/                  # pg pool + schema.sql + migrations (applied manually)
+│   └── middleware/          # JSON errors, JWT auth, login rate limiting
+├── scripts/create-admin.js  # admin provisioning (password via env var only)
+├── tests/                   # Vitest + Supertest (real-DB E2E gated on DATABASE_URL)
 └── .env.example             # template — never commit backend/.env
 ```
 
@@ -57,8 +58,14 @@ cp .env.example .env       # fill in DATABASE_URL when PostgreSQL is ready
 npm run dev                # nodemon, or: npm start
 ```
 
-- `GET  http://localhost:5000/api/health` — service + database status
-- `POST http://localhost:5000/api/bookings` — create a booking enquiry (returns `status: "pending"`, never auto-confirms)
+- `GET   http://localhost:5000/api/health` — service + database status
+- `POST  http://localhost:5000/api/bookings` — create a booking enquiry (returns `status: "pending"`, never auto-confirms)
+- `POST  http://localhost:5000/api/auth/login` — admin login (rate-limited; returns a Bearer JWT)
+- `GET   http://localhost:5000/api/admin/bookings` — protected: paginated bookings, newest first, optional `?status=`
+- `GET   http://localhost:5000/api/admin/bookings/:id` — protected: single booking
+- `PATCH http://localhost:5000/api/admin/bookings/:id/status` — protected: update status only
+
+There are **no public booking-read endpoints** — customers cannot enumerate bookings; reads are admin-only.
 
 The API starts without a database (health reports `"database": "not configured"`); booking persistence requires `DATABASE_URL`.
 
@@ -68,9 +75,25 @@ PostgreSQL is **not** installed automatically. When available:
 
 ```bash
 psql "$DATABASE_URL" -f backend/src/db/schema.sql
+psql "$DATABASE_URL" -f backend/src/db/migrations/007_create_admins.sql   # V3-P1 admins table (idempotent)
 ```
 
-`schema.sql` creates the `bookings` table (idempotent, uses `IF NOT EXISTS`, never drops anything).
+`schema.sql` creates the `bookings` table (idempotent, uses `IF NOT EXISTS`, never drops anything). Migration 007 adds the `admins` table — also idempotent; `password_hash` is DB-enforced to the `scrypt$<salt>$<key>` format, so plaintext passwords are structurally impossible.
+
+### Admin account provisioning (V3-P1)
+
+```bash
+ADMIN_PASSWORD='…min 12 chars…' node backend/scripts/create-admin.js <username>
+```
+
+The password is read from the `ADMIN_PASSWORD` environment variable only — it is never a CLI argument, never logged, never committed. Only the scrypt hash is stored.
+
+### Admin authentication (V3-P1)
+
+- `POST /api/auth/login` validates `{ username, password }` with Zod, authenticates against the `admins` table (scrypt + constant-time compare, uniform 401 for unknown user / wrong password), and returns a 8-hour **HS256 JWT** (`Authorization: Bearer …`). Payload contains only `sub`, `username`, `role`.
+- `JWT_SECRET` must be set in the environment (≥ 32 chars). Generate: `node -e "console.log(require('crypto').randomBytes(48).toString('base64url'))"`.
+- Login abuse protection: 10 failed attempts / 10 min / IP+username → HTTP 429 (in-memory, dependency-free).
+- All `/api/admin/*` routes require the Bearer token; missing/invalid/expired → 401.
 
 ### API error format
 
@@ -90,11 +113,13 @@ node tests/static.test.js   # files, HTML structure, palette, SEO, JS/CSS syntax
 node tests/browser.test.js  # headless Chrome: responsive, nav, form + API stubs, FAQ, console errors
 ```
 
-Backend tests (Vitest + Supertest, booking service mocked — no PostgreSQL required):
+Backend tests (Vitest + Supertest — services mocked by default; the real-PostgreSQL E2E suite runs automatically when `DATABASE_URL` is configured and skips otherwise):
 
 ```bash
 cd backend && npm test
 ```
+
+E2E admin-auth tests additionally require `E2E_ADMIN_USERNAME` / `E2E_ADMIN_PASSWORD` in `backend/.env` (local only, never committed) matching a provisioned admin account.
 
 ## Brand Palette (fixed)
 
@@ -158,5 +183,6 @@ Primary service areas: **Mumbai, Thane, Navi Mumbai** (Palghar is no longer serv
 
 ## Roadmap
 
-- **V3.x** — real database provisioning, email notifications, admin APIs (auth-protected)
-- **V4** — admin dashboard, analytics, advanced business management
+- **V3-P2** — Admin Dashboard (frontend UI for the protected admin APIs)
+- **V3-P3** — Notifications + Payments
+- **V3-P4** — Production Hardening

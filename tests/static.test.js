@@ -287,11 +287,18 @@ test("backend source files exist", () => {
         if (!exists(f)) throw new Error("missing " + f);
     }
 });
-test("no real .env committed; template contains no secrets", () => {
-    if (exists("backend/.env")) throw new Error("backend/.env must never be committed");
+test("backend/.env (if present) is git-ignored and untracked; template has no secrets", () => {
+    // V3-P1: a local backend/.env is allowed for local development, but it
+    // must be ignored by git and never tracked.
+    if (exists("backend/.env")) {
+        execFileSync("git", ["check-ignore", "-q", "backend/.env"], { cwd: root }); // throws if NOT ignored
+        const tracked = execFileSync("git", ["ls-files", "backend/.env"], { cwd: root }).toString().trim();
+        if (tracked) throw new Error("backend/.env is tracked by git");
+    }
     const example = read("backend/.env.example");
     if (!/^DATABASE_URL=$/m.test(example)) throw new Error("DATABASE_URL must be empty in template");
     if (!/^SMTP_PASS=$/m.test(example)) throw new Error("SMTP_PASS must be empty in template");
+    if (!/^JWT_SECRET=$/m.test(example)) throw new Error("JWT_SECRET must be empty in template");
 });
 test("booking schema defines status defaults + timestamps, no auto-confirmation", () => {
     const sql = read("backend/src/db/schema.sql");
@@ -300,6 +307,91 @@ test("booking schema defines status defaults + timestamps, no auto-confirmation"
     for (const s of ["pending", "confirmed", "completed", "cancelled"]) {
         if (!sql.includes("'" + s + "'")) throw new Error("missing status value " + s);
     }
+});
+
+console.log("== V3-P1: admin auth & protected admin APIs ==");
+test("V3-P1 backend files exist", () => {
+    for (const f of [
+        "backend/src/routes/admin.routes.js",
+        "backend/src/controllers/auth.controller.js",
+        "backend/src/controllers/admin-booking.controller.js",
+        "backend/src/services/auth.service.js",
+        "backend/src/services/admin-booking.service.js",
+        "backend/src/schemas/admin.schema.js",
+        "backend/src/middleware/auth.middleware.js",
+        "backend/src/middleware/rate-limit.middleware.js",
+        "backend/src/db/migrations/007_create_admins.sql",
+        "backend/src/db/migrations/rollback/007_create_admins.sql",
+        "backend/scripts/create-admin.js",
+        "backend/tests/auth.test.js",
+        "backend/tests/admin.test.js",
+        "backend/tests/db-e2e.test.js",
+    ]) {
+        if (!exists(f)) throw new Error("missing " + f);
+    }
+});
+
+test("admins migration: scrypt hash format enforced, idempotent, non-destructive", () => {
+    const sql = read("backend/src/db/migrations/007_create_admins.sql");
+    if (!/password_hash\s+TEXT\s+NOT NULL/.test(sql)) throw new Error("password_hash column missing");
+    if (!/CHECK \(password_hash ~ '\^scrypt/.test(sql)) throw new Error("hash format not DB-enforced");
+    if (!sql.includes("IF NOT EXISTS")) throw new Error("migration not idempotent");
+    if (/DROP TABLE|TRUNCATE|DELETE FROM/i.test(sql)) throw new Error("destructive SQL in migration");
+    if (!sql.includes("UNIQUE (username)")) throw new Error("username unique constraint missing");
+});
+
+test("auth service: scrypt + HS256 HMAC + timing-safe compare + required exp", () => {
+    const auth = read("backend/src/services/auth.service.js");
+    if (!auth.includes("crypto.scryptSync")) throw new Error("scrypt hashing missing");
+    if (!auth.includes("timingSafeEqual")) throw new Error("timing-safe comparison missing");
+    if (!auth.includes('createHmac("sha256"')) throw new Error("HS256 signing missing");
+    if (!auth.includes('alg: "HS256"')) throw new Error("JWT header missing HS256");
+    if (!/exp/.test(auth)) throw new Error("token expiration missing");
+    if (!/secret.length < 32/.test(auth)) throw new Error("weak-secret guard missing");
+    if (!/header\.alg !== "HS256"/.test(auth)) throw new Error("alg=none downgrade guard missing");
+});
+
+test("auth middleware: Bearer parsing, 401 on missing/invalid tokens", () => {
+    const mw = read("backend/src/middleware/auth.middleware.js");
+    if (!mw.includes("Bearer")) throw new Error("bearer parsing missing");
+    if (!mw.includes("401")) throw new Error("401 handling missing");
+    if (!mw.includes("verifyToken")) throw new Error("token verification missing");
+});
+
+test("login is rate-limited; every admin route requires auth", () => {
+    const routes = read("backend/src/routes/admin.routes.js");
+    if (!routes.includes("limiter.middleware")) throw new Error("login rate limiting missing");
+    if (!routes.includes("createAuthMiddleware")) throw new Error("admin auth guard missing");
+    const app = read("backend/src/app.js");
+    if (!app.includes('"/api/admin"')) throw new Error("admin routes not mounted");
+    if (!app.includes('"/api/auth"')) throw new Error("auth routes not mounted");
+});
+
+test("admin booking SQL: fixed shape (status-only updates, newest first, parameterized)", () => {
+    const svc = read("backend/src/services/admin-booking.service.js");
+    if (!svc.includes("SET status = $2, updated_at = now()")) throw new Error("status update not fixed-shape");
+    if (!svc.includes("ORDER BY b.created_at DESC, b.id DESC")) throw new Error("newest-first ordering missing");
+    if (!svc.includes("LIMIT $") || !svc.includes("OFFSET $")) throw new Error("parameterized pagination missing");
+    // Zod enum is the only source of allowed statuses.
+    const schema = read("backend/src/schemas/admin.schema.js");
+    for (const s of ["pending", "confirmed", "completed", "cancelled"]) {
+        if (!schema.includes('"' + s + '"')) throw new Error("missing status value " + s);
+    }
+});
+
+test("JWT secret wired from env only; provisioning script never logs passwords", () => {
+    const envjs = read("backend/src/config/env.js");
+    if (!envjs.includes("JWT_SECRET")) throw new Error("jwt secret not wired from environment");
+    const script = read("backend/scripts/create-admin.js");
+    if (!script.includes("process.env.ADMIN_PASSWORD")) throw new Error("password must come from env var");
+    if (!script.includes("hashPassword")) throw new Error("provisioning must hash passwords");
+    if (/console\.log\(.*password/i.test(script)) throw new Error("script may log password");
+});
+
+test("health endpoint reports DB state but never connection details", () => {
+    const h = read("backend/src/routes/health.routes.js");
+    if (!h.includes("database")) throw new Error("db state missing");
+    if (/DATABASE_URL|connectionString|postgres:\/\//.test(h)) throw new Error("connection details exposed");
 });
 
 console.log("== JS syntax ==");
