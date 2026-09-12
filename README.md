@@ -181,8 +181,80 @@ Primary service areas: **Mumbai, Thane, Navi Mumbai** (Palghar is no longer serv
 - **Payments** — planned future functionality (Online Payment, UPI, other methods TBD). No gateway, keys or processing.
 - **WhatsApp** — no integration yet; a channel is planned once the number is published.
 
+## Admin Dashboard (V3-P2)
+
+Internal booking-management UI, separate from the public site (no links from public pages, `noindex` on both pages).
+
+- **Admin login** — `admin/login.html` → `POST /api/auth/login`, stores the Bearer JWT in `sessionStorage` only (never passwords, never persisted to disk), then redirects to the dashboard.
+- **Admin dashboard** — `admin/index.html` — booking list (20/page, newest first), status filter, pagination, refresh, summary counts (Total / Pending / Confirmed / Completed / Cancelled, all API-backed), booking details modal, and status updates via `PATCH /api/admin/bookings/:id/status`.
+- **Session handling** — any 401 from a protected API clears auth and redirects to `admin/login.html?expired=1` (safe message shown). Logout clears the token and returns to login.
+- **Security** — all customer content rendered with `textContent` (no `innerHTML`), no credentials/secrets in frontend source, no notification claims (email/WhatsApp do not exist yet), backend remains the authority for statuses.
+
+### Running the admin UI locally
+
+```bash
+node tests/server.js            # serves the site + admin area on http://localhost:8137
+# backend on port 5000 (see Backend section) — CORS_ORIGIN must include http://localhost:8137
+```
+
+Open `http://localhost:8137/admin/login.html` and sign in with a provisioned admin account (see Admin account provisioning).
+
+### V3-P2 test commands
+
+```bash
+node tests/server.js &          # required for browser tests
+node tests/static.test.js       # public site static checks
+node tests/admin-static.test.js # admin dashboard static + security checks
+node tests/browser.test.js      # public site browser tests
+node tests/admin-browser.test.js# admin browser tests (API stubbed)
+```
+
+## Notifications + Payments (V3-P3)
+
+**TEST/SANDBOX ONLY — live payments are BLOCKED until V3-P4.**
+
+### Notifications (provider-independent)
+
+- `notifications` table (migration 008) records every event: `BOOKING_CREATED`, `BOOKING_CONFIRMED`, `BOOKING_COMPLETED`, `BOOKING_CANCELLED`, `PAYMENT_SUCCESS`, `PAYMENT_FAILED` with status `pending → sent | failed`.
+- A row is written **before** any provider attempt and updated only when the provider confirms — delivery is never claimed otherwise.
+- Adapters are replaceable: `log` (default dev audit trail) and `email` (Nodemailer, enabled via `NOTIFICATION_CHANNEL=email` + SMTP config).
+- Notifications never control booking/payment state and never block requests (fire-and-forget, failures are safe).
+
+### Payments (Razorpay TEST mode)
+
+- `payments` table (migration 009): `booking_id` FK (`ON DELETE RESTRICT`), provider order/payment IDs unique where present, amount stored server-side in paise, currency fixed to `INR`.
+- **Safety gate:** every payment operation requires `RAZORPAY_MODE=test` with key credentials; anything else (including `live`) keeps payments disabled (`PAYMENT_NOT_CONFIGURED`).
+- Endpoints:
+  - `POST /api/payments/orders` — create/reuse a TEST order for a booking (amount from server-side `PAYMENT_AMOUNT_PAISE`; the client can never choose it)
+  - `POST /api/payments/verify` — server-side verification (HMAC signature + stored amount/currency + booking relationship); the client can never mark a payment PAID
+  - `POST /api/payments/webhook/razorpay` — raw-body webhook with HMAC signature verification; idempotent (duplicates and late events are no-ops, a paid payment is never downgraded)
+- Admin dashboard booking details show payment status / amount / currency / provider / provider payment ID / payment date (protected endpoint only).
+- Zero new dependencies: provider calls use Node built-ins (`fetch` + `crypto` HMAC).
+
+### V3-P3 environment (see `backend/.env.example`)
+
+```
+NOTIFICATION_CHANNEL=log
+RAZORPAY_MODE=test
+RAZORPAY_KEY_ID=
+RAZORPAY_KEY_SECRET=
+RAZORPAY_WEBHOOK_SECRET=
+PAYMENT_AMOUNT_PAISE=10000
+```
+
+Apply migrations (manual, idempotent):
+
+```bash
+psql "$DATABASE_URL" -f backend/src/db/migrations/008_create_notifications.sql
+psql "$DATABASE_URL" -f backend/src/db/migrations/009_create_payments.sql
+```
+
+### V3-P3 test commands
+
+```bash
+cd backend && npm test   # includes notification/payment/webhook suites + real-DB E2E
+```
+
 ## Roadmap
 
-- **V3-P2** — Admin Dashboard (frontend UI for the protected admin APIs)
-- **V3-P3** — Notifications + Payments
-- **V3-P4** — Production Hardening
+- **V3-P4** — Production Hardening (including live payment configuration)

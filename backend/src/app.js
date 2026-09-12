@@ -5,7 +5,9 @@ const { env } = require("./config/env");
 const healthRoutes = require("./routes/health.routes");
 const { createBookingRouter } = require("./routes/booking.routes");
 const { createAuthRouter, createAdminRouter } = require("./routes/admin.routes");
+const { createPaymentRouter } = require("./routes/payment.routes");
 const { createAdminBookingService } = require("./services/admin-booking.service");
+const { createPaymentService } = require("./services/payment.service");
 const { notFoundHandler, errorHandler } = require("./middleware/error.middleware");
 
 /**
@@ -21,12 +23,20 @@ function defaultQuery() {
     // eslint-disable-next-line global-require
     return require("./db/database").query;
 }
+function defaultPaymentService() {
+    // eslint-disable-next-line global-require
+    return createPaymentService({ query: defaultQuery() });
+}
 
-function buildApp({ bookingService, adminBookingService, authService, limiter, jwtSecret } = {}) {
+function buildApp({ bookingService, adminBookingService, authService, limiter, jwtSecret, paymentService } = {}) {
     const app = express();
 
     app.disable("x-powered-by");
     app.use(helmet());
+
+    // V3-P3: the Razorpay webhook signature covers the RAW body, so the
+    // webhook route consumes the raw body BEFORE the global JSON parser.
+    app.use("/api/payments/webhook/razorpay", express.raw({ type: "*/*", limit: "64kb" }));
     app.use(express.json({ limit: env.jsonLimit }));
 
     // CORS allowlist from environment. No wildcard "*" in any environment.
@@ -65,6 +75,12 @@ function buildApp({ bookingService, adminBookingService, authService, limiter, j
                 createAdminBookingService({ query: (...args) => defaultQuery()(...args) }),
             jwtSecret || env.jwtSecret
         )
+    );
+
+    // V3-P3: TEST/SANDBOX payment endpoints (orders, verify, webhook).
+    app.use(
+        "/api/payments",
+        createPaymentRouter(paymentService || defaultPaymentService())
     );
 
     app.use(notFoundHandler);

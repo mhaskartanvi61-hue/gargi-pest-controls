@@ -1,5 +1,6 @@
 const { query: defaultQuery } = require("../db/database");
 const { sendBookingReceivedEmail: defaultSendEmail } = require("./email.service");
+const { enqueueNotification: defaultEnqueueNotification } = require("./notification.service");
 
 /**
  * Resolves the catalog row for a booking's service code (M7). Parameterized;
@@ -24,7 +25,11 @@ const INSERT_SQL = `
  * Factory keeps the database query and email sender injectable so tests can
  * run without PostgreSQL (same pattern as the controller factory).
  */
-function createBookingService({ query = defaultQuery, sendEmail = defaultSendEmail } = {}) {
+function createBookingService({
+    query = defaultQuery,
+    sendEmail = defaultSendEmail,
+    notifications = defaultEnqueueNotification,
+} = {}) {
     async function createBooking(data) {
         // Resolve the FK before inserting: never store a booking with a NULL
         // service_id. Plain lookup + insert; no transaction is required.
@@ -62,6 +67,15 @@ function createBookingService({ query = defaultQuery, sendEmail = defaultSendEma
         // Fire-and-forget; email is not configured in V3 and must never block or
         // fail the enquiry because of mail problems.
         sendEmail({ id: row.id, ...data }).catch(() => {});
+
+        // V3-P3: BOOKING_CREATED notification — fire-and-forget audit event.
+        // A notification failure (sync throw or async rejection) must never
+        // affect the booking response.
+        try {
+            notifications({ bookingId: row.id, type: "BOOKING_CREATED", recipient: data.email });
+        } catch (err) {
+            console.error(`[notification] enqueue failed for booking ${row.id}: ${err.message}`);
+        }
 
         return {
             id: row.id,

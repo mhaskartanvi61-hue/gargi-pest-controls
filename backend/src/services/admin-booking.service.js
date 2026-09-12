@@ -3,11 +3,22 @@
  * administrators only. All SQL is parameterized; callers can never influence
  * which columns are read or updated.
  *
+ * V3-P3: successful status changes enqueue a booking-status notification
+ * (fire-and-forget — a notification failure never affects the update).
+ *
  * Factory keeps the query injectable for tests (same pattern as the other
  * services).
  */
 
-function createAdminBookingService({ query } = {}) {
+const { enqueueNotification: defaultEnqueueNotification } = require("./notification.service");
+
+const STATUS_NOTIFICATION_TYPE = {
+    confirmed: "BOOKING_CONFIRMED",
+    completed: "BOOKING_COMPLETED",
+    cancelled: "BOOKING_CANCELLED",
+};
+
+function createAdminBookingService({ query, notifications = defaultEnqueueNotification } = {}) {
     /**
      * List bookings, newest first, with safe pagination + optional status
      * filter. Column list is fixed in code — never client-controlled.
@@ -55,7 +66,27 @@ function createAdminBookingService({ query } = {}) {
             `,
             [id]
         );
-        return result.rows[0] || null;
+        const booking = result.rows[0] || null;
+
+        // V3-P3: attach the latest payment for admin visibility (protected
+        // endpoint only). Never exposes provider credentials — only the
+        // payment status + non-secret identifiers.
+        if (booking) {
+            const payResult = await query(
+                `
+                SELECT id, provider, provider_order_id, provider_payment_id,
+                       amount_paise, currency, status, created_at, updated_at,
+                       paid_at
+                FROM payments
+                WHERE booking_id = $1
+                ORDER BY created_at DESC, id DESC
+                LIMIT 1
+                `,
+                [id]
+            );
+            booking.payment = payResult.rows[0] || null;
+        }
+        return booking;
     }
 
     /**
@@ -73,7 +104,28 @@ function createAdminBookingService({ query } = {}) {
             `,
             [id, status]
         );
-        return result.rows[0] || null;
+        const row = result.rows[0] || null;
+
+        // V3-P3: enqueue a status notification for real updates only.
+        // Fire-and-forget; must never fail the admin request.
+        if (row) {
+            const type = STATUS_NOTIFICATION_TYPE[status];
+            if (type) {
+                try {
+                    const emailResult = await query(
+                        "SELECT email FROM bookings WHERE id = $1",
+                        [id]
+                    );
+                    const email = (emailResult.rows[0] && emailResult.rows[0].email) || "";
+                    notifications({ bookingId: id, type, recipient: email });
+                } catch (err) {
+                    // Notification lookup failure must not roll back the status
+                    // update — the update is already committed.
+                    console.error(`[notification] enqueue failed for booking ${id}: ${err.message}`);
+                }
+            }
+        }
+        return row;
     }
 
     return { listBookings, getBookingById, updateBookingStatus };

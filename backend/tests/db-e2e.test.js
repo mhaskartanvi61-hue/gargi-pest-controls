@@ -23,6 +23,10 @@ import request from "supertest";
 
 const { buildApp } = await import("../src/app.js");
 const { ping, closePool } = await import("../src/db/database.js");
+const { query } = await import("../src/db/database.js");
+const { createPaymentService } = await import("../src/services/payment.service.js");
+const { createRazorpayProvider } = await import("../src/services/providers/razorpay.provider.js");
+const crypto = await import("node:crypto");
 
 const { env } = await import("../src/config/env.js");
 const DB_CONFIGURED = Boolean(env.databaseUrl);
@@ -66,8 +70,15 @@ d(beforeAll, async () => {
 
 d(afterAll, async () => {
     // Cleanup: remove ONLY the exact test row(s) created by this suite.
+    // V3-P3: payments reference bookings with ON DELETE RESTRICT, so payment
+    // rows for the test booking must be removed before the booking itself.
+    // (Notification rows cascade with the booking.)
     if (DB_CONFIGURED) {
         const { query } = await import("../src/db/database.js");
+        await query(
+            "DELETE FROM payments WHERE booking_id IN (SELECT id FROM bookings WHERE email = $1)",
+            ["gpc-v3p1-e2e@example.com"]
+        );
         await query("DELETE FROM bookings WHERE email = $1", ["gpc-v3p1-e2e@example.com"]);
     }
     await closePool();
@@ -320,5 +331,214 @@ d(describe, "admin auth + protected APIs (real database)", () => {
             .send({ status: "pending" });
         expect(restore.status).toBe(200);
         expect(restore.body.booking.status).toBe("pending");
+    });
+});
+
+// ===========================================================================
+// V3-P3 notifications + payments (REAL database). The Razorpay gateway is
+// mocked (no TEST credentials in this environment — external-provider
+// verification is BLOCKED and documented); everything else — tables, rows,
+// state transitions, idempotency, notifications — runs against PostgreSQL.
+// ===========================================================================
+
+d(describe, "V3-P3 payments + notifications (real database)", () => {
+    const WEBHOOK_SECRET = "e2e-webhook-secret-not-real-123456";
+    const hmac = (data) => crypto.createHmac("sha256", WEBHOOK_SECRET).update(data).digest("hex");
+
+    // Fake provider: order creation + signatures succeed (sandbox flow).
+    const fakeProvider = {
+        name: "razorpay",
+        createOrder: async ({ amountPaise, currency }) => ({
+            id: `order_test_e2e_${Date.now()}`,
+            amountPaise,
+            currency,
+        }),
+        verifyPaymentSignature: () => true,
+        verifyWebhookSignature: () => true,
+    };
+    // Real provider in TEST mode with a known secret (real HMAC verification).
+    const realProvider = createRazorpayProvider({
+        mode: "test",
+        keyId: "rzp_test_e2e",
+        keySecret: "e2e-key-secret",
+        webhookSecret: WEBHOOK_SECRET,
+    });
+
+    const appMock = buildApp({ paymentService: createPaymentService({ provider: fakeProvider }) });
+    const appReal = buildApp({ paymentService: createPaymentService({ provider: realProvider }) });
+
+    async function waitForNotification(type, timeoutMs = 5000) {
+        const start = Date.now();
+        while (Date.now() - start < timeoutMs) {
+            const r = await query(
+                "SELECT count(*)::int AS n FROM notifications WHERE booking_id = $1 AND type = $2",
+                [createdBookingId, type]
+            );
+            if (r.rows[0].n > 0) return true;
+            await new Promise((res) => setTimeout(res, 100));
+        }
+        return false;
+    }
+
+    it("migrations 008/009 created notifications + payments tables", async () => {
+        const t = await query(
+            "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename IN ('notifications','payments')"
+        );
+        const names = t.rows.map((r) => r.tablename).sort();
+        expect(names).toEqual(["notifications", "payments"]);
+    });
+
+    it("booking creation writes a BOOKING_CREATED notification audit row", async () => {
+        expect(await waitForNotification("BOOKING_CREATED")).toBe(true);
+        const r = await query(
+            "SELECT type, channel, status FROM notifications WHERE booking_id = $1 AND type = 'BOOKING_CREATED' ORDER BY id DESC LIMIT 1",
+            [createdBookingId]
+        );
+        expect(r.rows[0].channel).toBe("log");
+        expect(["sent", "failed", "pending"]).toContain(r.rows[0].status);
+    });
+
+    it("status update writes a BOOKING_CONFIRMED notification audit row", async () => {
+        const login = await request(app).post("/api/auth/login").send({
+            username: process.env.E2E_ADMIN_USERNAME,
+            password: process.env.E2E_ADMIN_PASSWORD,
+        });
+        const token = login.body.token;
+        await request(app)
+            .patch(`/api/admin/bookings/${createdBookingId}/status`)
+            .set("Authorization", `Bearer ${token}`)
+            .send({ status: "confirmed" });
+
+        expect(await waitForNotification("BOOKING_CONFIRMED")).toBe(true);
+    });
+
+    it("creates a real pending payment row linked to the booking", async () => {
+        const res = await request(appMock).post("/api/payments/orders").send({ bookingId: createdBookingId });
+        expect(res.status).toBe(201);
+        expect(res.body.order.status).toBe("pending");
+        expect(res.body.order.amountPaise).toBe(10000);
+
+        const db = await query(
+            "SELECT booking_id, provider, provider_order_id, amount_paise, currency, status FROM payments WHERE booking_id = $1",
+            [createdBookingId]
+        );
+        expect(db.rowCount).toBe(1);
+        expect(db.rows[0]).toMatchObject({
+            booking_id: createdBookingId,
+            provider: "razorpay",
+            amount_paise: 10000,
+            currency: "INR",
+            status: "pending",
+        });
+    });
+
+    it("duplicate order creation reuses the same order (no duplicate rows)", async () => {
+        const res = await request(appMock).post("/api/payments/orders").send({ bookingId: createdBookingId });
+        expect(res.status).toBe(201);
+        const db = await query("SELECT count(*)::int AS n FROM payments WHERE booking_id = $1", [createdBookingId]);
+        expect(db.rows[0].n).toBe(1);
+    });
+
+    it("verifyPayment transitions the real row to paid + PAYMENT_SUCCESS notification", async () => {
+        const db = await query(
+            "SELECT provider_order_id FROM payments WHERE booking_id = $1",
+            [createdBookingId]
+        );
+        const orderId = db.rows[0].provider_order_id;
+
+        const res = await request(appMock)
+            .post("/api/payments/verify")
+            .send({ bookingId: createdBookingId, orderId, paymentId: "pay_test_e2e_1", signature: "sig" });
+        expect(res.status).toBe(200);
+        expect(res.body.payment.status).toBe("paid");
+
+        const row = await query("SELECT status, paid_at FROM payments WHERE booking_id = $1", [createdBookingId]);
+        expect(row.rows[0].status).toBe("paid");
+        expect(row.rows[0].paid_at).not.toBeNull();
+        expect(await waitForNotification("PAYMENT_SUCCESS")).toBe(true);
+    });
+
+    it("repeated verification is idempotent — one paid state, one notification", async () => {
+        const db = await query(
+            "SELECT provider_order_id, provider_payment_id FROM payments WHERE booking_id = $1",
+            [createdBookingId]
+        );
+        const { provider_order_id: orderId, provider_payment_id: paymentId } = db.rows[0];
+
+        const res = await request(appMock)
+            .post("/api/payments/verify")
+            .send({ bookingId: createdBookingId, orderId, paymentId, signature: "sig" });
+        expect(res.status).toBe(200);
+        expect(res.body.payment.status).toBe("paid");
+
+        const r = await query(
+            "SELECT count(*)::int AS n FROM notifications WHERE booking_id = $1 AND type = 'PAYMENT_SUCCESS'",
+            [createdBookingId]
+        );
+        expect(r.rows[0].n).toBe(1);
+    });
+
+    it("webhook with a real HMAC signature processes idempotently against the DB", async () => {
+        const db = await query(
+            "SELECT provider_order_id, provider_payment_id FROM payments WHERE booking_id = $1",
+            [createdBookingId]
+        );
+        const orderId = db.rows[0].provider_order_id;
+        const rawBody = JSON.stringify({
+            entity: "event",
+            event: "payment.captured",
+            payload: { payment: { entity: { id: "pay_webhook_e2e", order_id: orderId, amount: 10000, currency: "INR", status: "captured" } } },
+        });
+
+        const res = await request(appReal)
+            .post("/api/payments/webhook/razorpay")
+            .set("Content-Type", "application/json")
+            .set("x-razorpay-signature", hmac(rawBody))
+            .send(rawBody);
+        expect(res.status).toBe(200);
+        // Already paid — the webhook must be a no-op (no downgrade).
+        expect(res.body.transitioned).toBe(false);
+        expect(res.body.status).toBe("paid");
+
+        const row = await query("SELECT status FROM payments WHERE booking_id = $1", [createdBookingId]);
+        expect(row.rows[0].status).toBe("paid");
+    });
+
+    it("webhook with an invalid signature is rejected 401 and changes nothing", async () => {
+        const db = await query(
+            "SELECT provider_order_id FROM payments WHERE booking_id = $1",
+            [createdBookingId]
+        );
+        const rawBody = JSON.stringify({
+            entity: "event",
+            event: "payment.captured",
+            payload: { payment: { entity: { id: "pay_bad", order_id: db.rows[0].provider_order_id, amount: 10000, currency: "INR" } } },
+        });
+        const res = await request(appReal)
+            .post("/api/payments/webhook/razorpay")
+            .set("Content-Type", "application/json")
+            .set("x-razorpay-signature", hmac("tampered"))
+            .send(rawBody);
+        expect(res.status).toBe(401);
+        const row = await query("SELECT status FROM payments WHERE booking_id = $1", [createdBookingId]);
+        expect(row.rows[0].status).toBe("paid");
+    });
+
+    it("admin booking detail includes payment visibility (no secrets)", async () => {
+        const login = await request(app).post("/api/auth/login").send({
+            username: process.env.E2E_ADMIN_USERNAME,
+            password: process.env.E2E_ADMIN_PASSWORD,
+        });
+        const res = await request(app)
+            .get(`/api/admin/bookings/${createdBookingId}`)
+            .set("Authorization", `Bearer ${login.body.token}`);
+        expect(res.status).toBe(200);
+        expect(res.body.booking.payment).toMatchObject({ status: "paid", currency: "INR" });
+        expect(JSON.stringify(res.body)).not.toMatch(/key_secret|webhook_secret|password|jwt_secret|database_url/i);
+    });
+
+    it("existing bookings are preserved (13 originals + this suite's test booking)", async () => {
+        const r = await query("SELECT count(*)::int AS n FROM bookings");
+        expect(r.rows[0].n).toBe(14); // 13 real + 1 E2E booking (cleaned up in afterAll)
     });
 });
