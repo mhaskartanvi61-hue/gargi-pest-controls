@@ -24,9 +24,14 @@ const nodemailer = require("nodemailer");
 const { query: defaultQuery } = require("../db/database");
 const { env } = require("../config/env");
 
+// V4-P1: BOOKING_ASSIGNED / BOOKING_IN_PROGRESS record the extended
+// lifecycle through the SAME architecture (migration 010 widens the
+// notifications.type CHECK). No second notification system.
 const NOTIFICATION_TYPES = [
     "BOOKING_CREATED",
     "BOOKING_CONFIRMED",
+    "BOOKING_ASSIGNED",
+    "BOOKING_IN_PROGRESS",
     "BOOKING_COMPLETED",
     "BOOKING_CANCELLED",
     "PAYMENT_SUCCESS",
@@ -95,6 +100,8 @@ function subjectFor(type) {
     const map = {
         BOOKING_CREATED: "Booking enquiry received",
         BOOKING_CONFIRMED: "Booking confirmed",
+        BOOKING_ASSIGNED: "Service team assigned",
+        BOOKING_IN_PROGRESS: "Service in progress",
         BOOKING_COMPLETED: "Booking completed",
         BOOKING_CANCELLED: "Booking cancelled",
         PAYMENT_SUCCESS: "Payment successful",
@@ -108,6 +115,8 @@ function textFor(type, bookingId) {
     const map = {
         BOOKING_CREATED: `Gargi Pest Controls: your booking enquiry${id} has been received and is pending confirmation.`,
         BOOKING_CONFIRMED: `Gargi Pest Controls: your booking${id} has been confirmed.`,
+        BOOKING_ASSIGNED: `Gargi Pest Controls: our service team has been assigned to booking${id}.`,
+        BOOKING_IN_PROGRESS: `Gargi Pest Controls: the service for booking${id} is now in progress.`,
         BOOKING_COMPLETED: `Gargi Pest Controls: your booking${id} has been completed.`,
         BOOKING_CANCELLED: `Gargi Pest Controls: your booking${id} has been cancelled.`,
         PAYMENT_SUCCESS: `Gargi Pest Controls: payment received for booking${id}.`,

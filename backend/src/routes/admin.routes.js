@@ -4,7 +4,10 @@
  *   ALL  /api/admin/*                 — requireAuth (JWT Bearer)
  *   GET  /api/admin/bookings          — list (paginated, newest first)
  *   GET  /api/admin/bookings/:id      — single booking
- *   PATCH /api/admin/bookings/:id/status — status update (Zod-validated)
+ *   PATCH /api/admin/bookings/:id/status — status update (V4-P1: validated
+ *                                           lifecycle transitions)
+ *   PATCH /api/admin/bookings/:id     — V4-P1: confirmed date/time, internal
+ *                                       notes, assignment info (Zod-validated)
  */
 
 const express = require("express");
@@ -39,11 +42,13 @@ function createAdminRouter(adminBookingService, jwtSecret) {
         listBookingsHandler,
         getBookingHandler,
         updateStatusHandler,
+        updateBookingDetailsHandler,
     } = createAdminBookingController(adminBookingService);
 
     router.get("/bookings", listBookingsHandler);
     router.get("/bookings/:id", getBookingHandler);
     router.patch("/bookings/:id/status", updateStatusHandler);
+    router.patch("/bookings/:id", updateBookingDetailsHandler);
 
     return router;
 }

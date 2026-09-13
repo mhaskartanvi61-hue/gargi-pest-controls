@@ -98,9 +98,9 @@ test("dashboard page: title + noindex", () => {
 test("dashboard page: logout control exists", () => {
     if (!dashHtml.includes('id="logout-btn"')) throw new Error("missing logout");
 });
-test("dashboard page: status filter offers All + the 4 statuses only", () => {
+test("dashboard page: status filter offers All + the 6 lifecycle statuses only", () => {
     if (!dashHtml.includes('id="status-filter"')) throw new Error("missing filter");
-    for (const v of ["", "pending", "confirmed", "completed", "cancelled"]) {
+    for (const v of ["", "pending", "confirmed", "assigned", "in_progress", "completed", "cancelled"]) {
         if (!dashHtml.includes('value="' + v + '"')) throw new Error("missing option " + v);
     }
     if (dashHtml.includes('value="approved"') || dashHtml.includes('value="done"')) throw new Error("invented status");
@@ -111,12 +111,12 @@ test("dashboard page: pagination controls (Previous / Page X of Y / Next)", () =
     }
 });
 test("dashboard page: booking table has all required columns", () => {
-    for (const col of ["ID", "Customer", "Service", "City / Area", "Preferred Date", "Preferred Time", "Status", "Created", "Action"]) {
+    for (const col of ["ID", "Customer", "Service", "City / Area", "Preferred Date", "Preferred Time", "Status", "Confirmed Date", "Assigned To", "Created", "Action"]) {
         if (!dashHtml.includes("<th scope=\"col\">" + col + "</th>")) throw new Error("missing column " + col);
     }
 });
-test("dashboard page: 5 summary stats (total + 4 statuses)", () => {
-    for (const key of ["total", "pending", "confirmed", "completed", "cancelled"]) {
+test("dashboard page: 7 summary stats (total + 6 lifecycle statuses)", () => {
+    for (const key of ["total", "pending", "confirmed", "assigned", "in_progress", "completed", "cancelled"]) {
         if (!dashHtml.includes('data-stat="' + key + '"')) throw new Error("missing stat " + key);
     }
 });
@@ -170,8 +170,24 @@ test("dashboard JS: page size is bounded (never > 100)", () => {
     if (!/PAGE_SIZE = 20/.test(dashJs)) throw new Error("PAGE_SIZE must be 20");
     if (/limit=\d{3,}/.test(dashJs)) throw new Error("limit > 100 requested");
 });
-test("dashboard JS: only the 4 backend statuses are allowed", () => {
-    if (!dashJs.includes('["pending", "confirmed", "completed", "cancelled"]')) throw new Error("allowed statuses list missing");
+test("dashboard JS: only the 6 backend lifecycle statuses are allowed", () => {
+    if (!dashJs.includes('["pending", "confirmed", "assigned", "in_progress", "completed", "cancelled"]')) throw new Error("allowed statuses list missing");
+});
+test("admin.js: V4-P1 transition map mirrors the backend lifecycle", () => {
+    const adminJs = read("js/admin.js");
+    if (!adminJs.includes("STATUS_TRANSITIONS")) throw new Error("transition map missing");
+    if (!adminJs.includes('pending: ["confirmed", "cancelled"]')) throw new Error("pending transitions wrong");
+    if (!adminJs.includes('confirmed: ["assigned", "cancelled"]')) throw new Error("confirmed transitions wrong");
+    if (!adminJs.includes('assigned: ["in_progress", "cancelled"]')) throw new Error("assigned transitions wrong");
+    if (!adminJs.includes('in_progress: ["completed"]')) throw new Error("in_progress transitions wrong");
+    if (!adminJs.includes('completed: []')) throw new Error("completed must be terminal");
+    if (!adminJs.includes('cancelled: []')) throw new Error("cancelled must be terminal");
+});
+test("admin.js: status labels cover all 6 lifecycle statuses", () => {
+    const adminJs = read("js/admin.js");
+    for (const s of ["pending", "confirmed", "assigned", "in_progress", "completed", "cancelled"]) {
+        if (!adminJs.includes(s + ":")) throw new Error("missing label " + s);
+    }
 });
 test("dashboard JS: XSS-safe — no innerHTML with customer data", () => {
     if (/innerHTML\s*=/.test(dashJs)) throw new Error("innerHTML assignment found");
@@ -189,6 +205,30 @@ test("dashboard JS: status update sends only { status } and refreshes after succ
     if (!dashJs.includes("Booking #\" + id + \" status updated to")) throw new Error("success message missing");
     if (!dashJs.includes("loadBookings();\n                loadSummary();")) throw new Error("must refresh after update");
 });
+test("dashboard JS: status select is transition-aware (only valid next steps)", () => {
+    if (!dashJs.includes("G.allowedNextStatuses(b.status)")) throw new Error("must pre-filter by allowed transitions");
+    if (!dashJs.includes("no further status changes")) throw new Error("terminal-state message missing");
+});
+test("dashboard JS: renders the lifecycle display with current step highlighted", () => {
+    if (!dashJs.includes('"Lifecycle"')) throw new Error("lifecycle row missing");
+    if (!dashJs.includes("admin-lifecycle__current")) throw new Error("current-step highlight missing");
+    if (!dashJs.includes('aria-current')) throw new Error("aria-current missing");
+});
+test("dashboard JS: schedule & notes form PATCHes /:id with changed fields only", () => {
+    if (!dashJs.includes('"Schedule & Notes"')) throw new Error("form heading missing");
+    if (!dashJs.includes("detail-confirmed-date")) throw new Error("confirmed date input missing");
+    if (!dashJs.includes("detail-confirmed-time")) throw new Error("confirmed time select missing");
+    if (!dashJs.includes("detail-assigned-to")) throw new Error("assigned-to input missing");
+    if (!dashJs.includes("detail-admin-notes")) throw new Error("notes input missing");
+    if (!dashJs.includes("Save Details")) throw new Error("save button missing");
+    if (!dashJs.includes('method: "PATCH"')) throw new Error("must PATCH");
+});
+test("dashboard JS: renders the notification trail (V4-P1)", () => {
+    if (!dashJs.includes('"Notifications"')) throw new Error("notifications row missing");
+    if (!dashJs.includes("No notifications yet")) throw new Error("empty notifications state missing");
+    if (!dashJs.includes("BOOKING_ASSIGNED")) throw new Error("assigned notification label missing");
+    if (!dashJs.includes("BOOKING_IN_PROGRESS")) throw new Error("in-progress notification label missing");
+});
 test("dashboard JS: no notification claims (email/WhatsApp)", () => {
     if (/email.*(sent|notified)|whatsapp.*(sent|notified)|notification.*sent/i.test(dashJs)) throw new Error("false notification claim");
 });
@@ -198,9 +238,13 @@ test("dashboard JS: pagination preserves filter and bounds pages", () => {
     if (!dashJs.includes("state.page > 0")) throw new Error("prev bound missing");
 });
 test("dashboard JS: details render every required admin-only field", () => {
-    for (const f of ["Booking ID", "Customer name", "Phone", "Email", "Service", "Full service address", "Locality", "City", "Pincode", "Preferred date", "Preferred time", "Customer message", "Current status", "Created", "Updated"]) {
+    for (const f of ["Booking ID", "Customer name", "Phone", "Email", "Service", "Full service address", "Locality", "City", "Pincode", "Preferred date", "Preferred time", "Customer message", "Current status", "Lifecycle", "Confirmed date", "Confirmed time", "Assigned to", "Admin notes", "Service started", "Service completed", "Created", "Updated"]) {
         if (!dashJs.includes('"' + f + '"')) throw new Error("missing detail field " + f);
     }
+});
+test("dashboard JS: list table renders confirmed date + assignment (V4-P1)", () => {
+    if (!dashJs.includes("G.formatDate(b.confirmed_date)")) throw new Error("confirmed date cell missing");
+    if (!dashJs.includes("b.assigned_to || \"—\"")) throw new Error("assigned cell missing");
 });
 test("dashboard JS: modal closes on Escape/backdrop/close with focus restore", () => {
     if (!dashJs.includes('ev.key === "Escape"')) throw new Error("escape close missing");
@@ -286,11 +330,16 @@ test("admin.css: responsive breakpoints + focus-visible + reduced motion", () =>
     if (!adminCss.includes("prefers-reduced-motion")) throw new Error("reduced motion missing");
     if (!adminCss.includes("overflow-x: auto")) throw new Error("table horizontal scroll missing");
 });
-test("admin.css: status badges carry text labels (not color-only)", () => {
-    if (!adminCss.includes(".status-badge--pending")) throw new Error("pending badge missing");
-    if (!adminCss.includes(".status-badge--confirmed")) throw new Error("confirmed badge missing");
-    if (!adminCss.includes(".status-badge--completed")) throw new Error("completed badge missing");
-    if (!adminCss.includes(".status-badge--cancelled")) throw new Error("cancelled badge missing");
+test("admin.css: status badges carry text labels (not color-only) — all 6 + unknown", () => {
+    for (const s of ["pending", "confirmed", "assigned", "in_progress", "completed", "cancelled", "unknown"]) {
+        if (!adminCss.includes(".status-badge--" + s)) throw new Error("missing badge " + s);
+    }
+});
+test("admin.css: lifecycle + schedule & notes styles exist", () => {
+    if (!adminCss.includes(".admin-lifecycle")) throw new Error("lifecycle styles missing");
+    if (!adminCss.includes(".admin-lifecycle__current")) throw new Error("current step style missing");
+    if (!adminCss.includes(".admin-detail-form")) throw new Error("schedule & notes styles missing");
+    if (!adminCss.includes(".admin-notifications")) throw new Error("notifications styles missing");
 });
 
 console.log("== V3-P2: JS syntax ==");

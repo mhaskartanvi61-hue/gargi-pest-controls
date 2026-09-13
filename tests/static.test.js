@@ -369,12 +369,21 @@ test("login is rate-limited; every admin route requires auth", () => {
 
 test("admin booking SQL: fixed shape (status-only updates, newest first, parameterized)", () => {
     const svc = read("backend/src/services/admin-booking.service.js");
-    if (!svc.includes("SET status = $2, updated_at = now()")) throw new Error("status update not fixed-shape");
+    // V4-P1: the guarded status UPDATE writes status + service timestamps
+    // only (stamped via CASE on the new status) — never customer columns.
+    if (!svc.includes("SET status = $2,")) throw new Error("status update not fixed-shape");
+    if (!svc.includes("WHERE id = $1 AND status = $3")) throw new Error("guarded WHERE (concurrency) missing");
+    const statusSet = svc.slice(svc.indexOf("SET status = $2,"), svc.indexOf("WHERE id = $1 AND status = $3"));
+    for (const bad of ["name", "email", "address", "locality", "city", "pincode", "message", "phone", "admin_notes", "assigned_to", "confirmed_"]) {
+        if (new RegExp("\\b" + bad + "\\b").test(statusSet)) throw new Error("status update writes non-lifecycle column " + bad);
+    }
     if (!svc.includes("ORDER BY b.created_at DESC, b.id DESC")) throw new Error("newest-first ordering missing");
     if (!svc.includes("LIMIT $") || !svc.includes("OFFSET $")) throw new Error("parameterized pagination missing");
+    // V4-P1: server-side transition map is the only authority for hops.
+    if (!svc.includes("STATUS_TRANSITIONS")) throw new Error("transition validation missing");
     // Zod enum is the only source of allowed statuses.
     const schema = read("backend/src/schemas/admin.schema.js");
-    for (const s of ["pending", "confirmed", "completed", "cancelled"]) {
+    for (const s of ["pending", "confirmed", "assigned", "in_progress", "completed", "cancelled"]) {
         if (!schema.includes('"' + s + '"')) throw new Error("missing status value " + s);
     }
 });

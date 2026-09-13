@@ -255,6 +255,64 @@ psql "$DATABASE_URL" -f backend/src/db/migrations/009_create_payments.sql
 cd backend && npm test   # includes notification/payment/webhook suites + real-DB E2E
 ```
 
+## Internal Booking Workflow (V4-P1)
+
+Server-side validated booking lifecycle across the existing stack — no new frameworks, no worker accounts, no second notification/payment system.
+
+### Lifecycle
+
+```
+pending → confirmed → assigned → in_progress → completed
+   \          \           \
+ cancelled   cancelled   cancelled
+```
+
+- Transitions are validated **server-side** (`STATUS_TRANSITIONS` map in `admin-booking.service.js`); arbitrary jumps are rejected with `409 INVALID_STATUS_TRANSITION`.
+- `completed` and `cancelled` are terminal — they can never return to an active state.
+- The status UPDATE is guarded (`WHERE id = $1 AND status = $3`) so concurrent changes surface as a conflict instead of being overwritten.
+- `in_progress` stamps `service_started_at`; `completed` stamps `service_completed_at`.
+
+### Database (migration 010 — manual, idempotent)
+
+- `bookings`: `status` CHECK widened to the 6-value lifecycle (existing rows preserved); new nullable columns `confirmed_date DATE`, `confirmed_time TEXT` (same 5 slots as `preferred_time`), `admin_notes TEXT`, `assigned_to TEXT`, `service_started_at TIMESTAMPTZ`, `service_completed_at TIMESTAMPTZ`; index `idx_bookings_status_confirmed`.
+- `notifications`: `type` CHECK widened with `BOOKING_ASSIGNED` and `BOOKING_IN_PROGRESS` (records flow through the existing V3-P3 architecture).
+- Rollback: `backend/src/db/migrations/rollback/010_booking_workflow.sql`.
+
+```bash
+psql "$DATABASE_URL" -f backend/src/db/migrations/010_booking_workflow.sql
+```
+
+### Admin API (all JWT-protected, Zod-validated, parameterized SQL)
+
+- `GET /api/admin/bookings` — list (unchanged shape, now includes the workflow fields; supports `status` filter)
+- `GET /api/admin/bookings/:id` — detail; now also includes the notification trail (safe fields only)
+- `PATCH /api/admin/bookings/:id/status` — validated transition + status notification (fire-and-forget)
+- `PATCH /api/admin/bookings/:id` — **new**: set `confirmedDate` / `confirmedTime` / `adminNotes` / `assignedTo` (only provided fields are written; the column set is fixed server-side)
+
+### Admin dashboard
+
+- Summary cards now count all six statuses; status filter covers all six.
+- Booking table shows status, confirmed date/time and assignment columns.
+- Detail view shows the full lifecycle (`pending → confirmed → assigned → in progress → completed`) with the current step highlighted, plus confirmed date/time, internal notes, assignment and the notification trail.
+- Detail view includes a schedule & notes form that PATCHes only the changed fields, and a transition-aware status selector (terminal bookings show a safe message instead of a select).
+- All customer-controlled content remains rendered via `textContent` (XSS-safe).
+
+### Notifications (unchanged architecture)
+
+- `assigned → BOOKING_ASSIGNED`, `in_progress → BOOKING_IN_PROGRESS` enqueue through the existing provider abstraction (log/email).
+- Notification failure never breaks a booking status update.
+
+### V4-P1 test commands
+
+```bash
+cd backend && npm test               # 165 tests incl. real-DB E2E
+node tests/static.test.js            # public site + backend shape checks
+node tests/admin-static.test.js     # admin static + security checks
+node tests/server.js &               # then:
+node tests/browser.test.js           # public site browser tests
+node tests/admin-browser.test.js     # admin browser tests (API stubbed)
+```
+
 ## Roadmap
 
 - **V3-P4** — Production Hardening (including live payment configuration)

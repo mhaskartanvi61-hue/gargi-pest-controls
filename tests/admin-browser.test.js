@@ -71,6 +71,17 @@ const STUB_SOURCE = `
             status: i % 4 === 0 ? "completed" : i % 3 === 0 ? "confirmed" : i % 5 === 0 ? "cancelled" : "pending",
             created_at: "2026-09-10T10:00:0" + (i % 10) + ".000Z",
             updated_at: "2026-09-10T10:00:0" + (i % 10) + ".000Z",
+            // V4-P1: scheduling/notes/assignment + notification trail.
+            confirmed_date: i % 3 === 0 ? "2030-01-10" : null,
+            confirmed_time: i % 3 === 0 ? "morning" : null,
+            admin_notes: i === 2 ? "Call before the visit." : null,
+            assigned_to: i % 3 === 0 ? "Technician " + (i % 4 + 1) : null,
+            service_started_at: i % 4 === 0 ? "2026-09-11T09:00:00.000Z" : null,
+            service_completed_at: i % 4 === 0 ? "2026-09-11T11:30:00.000Z" : null,
+            notifications: [
+                { id: i * 10 + 1, type: "BOOKING_CREATED", channel: "log", status: "sent", provider: "log", provider_message: "logged", attempts: 1, created_at: "2026-09-10T10:00:00.000Z" },
+                { id: i * 10 + 2, type: "BOOKING_CONFIRMED", channel: "log", status: "sent", provider: "log", provider_message: "logged", attempts: 1, created_at: "2026-09-10T12:00:00.000Z" }
+            ],
             // V3-P3: booking 1 has a paid payment; others have none yet.
             payment: i === 1 ? {
                 id: 100,
@@ -124,7 +135,17 @@ const STUB_SOURCE = `
             if (mode === "detail404") return respond(404, { success: false, error: { code: "NOT_FOUND", message: "Booking not found" } });
             var did = Number(path.match(/\\/api\\/admin\\/bookings\\/(\\d+)$/)[1]);
             var b = window.__GPC_TEST__.bookings.filter(function (x) { return x.id === did; })[0] || null;
-            return respond(b ? 200 : 404, b ? { success: true, booking: b } : { success: false, error: { code: "NOT_FOUND", message: "Booking not found" } });
+            if (!b) return respond(404, { success: false, error: { code: "NOT_FOUND", message: "Booking not found" } });
+            // V4-P1: PATCH /api/admin/bookings/:id updates scheduling/notes/assignment.
+            if (opts.method === "PATCH") {
+                var patchBody = JSON.parse(opts.body || "{}");
+                if (patchBody.confirmedDate) b.confirmed_date = patchBody.confirmedDate;
+                if (patchBody.confirmedTime) b.confirmed_time = patchBody.confirmedTime;
+                if (patchBody.adminNotes !== undefined) b.admin_notes = patchBody.adminNotes;
+                if (patchBody.assignedTo !== undefined) b.assigned_to = patchBody.assignedTo;
+                return respond(200, { success: true, message: "Booking details updated", booking: b });
+            }
+            return respond(200, { success: true, booking: b });
         }
 
         if (/\\/api\\/admin\\/bookings/.test(path)) {
@@ -446,8 +467,61 @@ async function main() {
         test("details: booking without payment shows 'No payment yet'",
             /No payment yet/.test(noPay), noPay.slice(0, 160));
 
-        test("details: status control has the 4 allowed statuses only",
-            (await evaluate("Array.prototype.slice.call(document.querySelectorAll('#detail-status-select option')).map(function(o){return o.value;}).join(',')")) === "pending,confirmed,completed,cancelled");
+        /* V4-P1: lifecycle + notification trail */
+        const lifeText = await evaluate("document.getElementById('detail-body').textContent");
+        test("details: lifecycle display renders all steps with current highlighted",
+            /Lifecycle/.test(lifeText) && /Pending/.test(lifeText) && /In Progress/.test(lifeText) &&
+            (await evaluate("document.querySelectorAll('.admin-lifecycle__current').length")) === 1 &&
+            /aria-current/.test(await evaluate("document.querySelector('.admin-lifecycle__current').outerHTML")),
+            lifeText.slice(0, 220));
+
+        test("details: notification trail renders (V4-P1)",
+            /Notifications/.test(lifeText) && /Booking created/.test(lifeText) && /Booking confirmed/.test(lifeText),
+            lifeText.slice(0, 220));
+
+        /* V4-P1: schedule & notes form */
+        await evaluate(
+            "document.getElementById('detail-confirmed-date').value='2030-06-15';" +
+            "document.getElementById('detail-confirmed-time').value='afternoon';" +
+            "document.getElementById('detail-assigned-to').value='Technician B';" +
+            "document.getElementById('detail-admin-notes').value='Call before the visit. Ring twice.';" +
+            "document.getElementById('detail-save').click();"
+        );
+        const saved = await waitFor("document.getElementById('detail-success').textContent.indexOf('details saved') !== -1", 5000);
+        const saveCalls = (await calls()).filter((c) => /\/api\/admin\/bookings\/\d+$/.test(c.path) && c.method === "PATCH");
+        const savedBody = saveCalls.length ? saveCalls[saveCalls.length - 1].body : "";
+        test("schedule & notes: PATCHes /:id with the changed fields only",
+            saved && saveCalls.length > 0 && /confirmedDate/.test(savedBody) && /confirmedTime/.test(savedBody) &&
+            /assignedTo/.test(savedBody) && /adminNotes/.test(savedBody) && !/"status"/.test(savedBody),
+            "calls=" + saveCalls.length + " body=" + savedBody.slice(0, 160));
+
+        const reRendered = await waitFor("document.getElementById('detail-body').textContent.indexOf('Technician B') !== -1", 5000);
+        const reRenderedText = await evaluate("document.getElementById('detail-body').textContent");
+        test("schedule & notes: saved values render in the refreshed detail",
+            reRendered && /2030-06-15/.test(reRenderedText) && /Ring twice/.test(reRenderedText),
+            reRenderedText.slice(0, 220));
+
+        /* V4-P1: transition-aware status select */
+        test("details: pending booking offers only confirmed/cancelled",
+            (await evaluate("Array.prototype.slice.call(document.querySelectorAll('#detail-status-select option')).map(function(o){return o.value;}).join(',')")) === "confirmed,cancelled");
+
+        await evaluate("document.getElementById('detail-close').click()");
+        await evaluate("document.querySelectorAll('#bookings-body .admin-btn--small')[2].click()");
+        await waitFor("!document.getElementById('detail-modal').hidden", 5000);
+        test("details: confirmed booking offers only assigned/cancelled",
+            (await evaluate("Array.prototype.slice.call(document.querySelectorAll('#detail-status-select option')).map(function(o){return o.value;}).join(',')")) === "assigned,cancelled");
+
+        await evaluate("document.getElementById('detail-close').click()");
+        await evaluate("document.querySelectorAll('#bookings-body .admin-btn--small')[3].click()");
+        await waitFor("!document.getElementById('detail-modal').hidden", 5000);
+        test("details: completed booking is terminal (no select, safe message)",
+            (await evaluate("document.getElementById('detail-status-select')")) === null &&
+            /no further status changes/.test(await evaluate("document.getElementById('detail-body').textContent")),
+            (await evaluate("document.getElementById('detail-body').textContent")).slice(0, 160));
+
+        await evaluate("document.getElementById('detail-close').click()");
+        await evaluate("document.querySelectorAll('#bookings-body .admin-btn--small')[0].click()");
+        await waitFor("!document.getElementById('detail-modal').hidden", 5000);
 
         await evaluate("document.getElementById('detail-status-select').value='confirmed';document.getElementById('detail-status-update').click()");
         const updOk = await waitFor("document.getElementById('detail-success').textContent.indexOf('status updated to Confirmed') !== -1", 5000);

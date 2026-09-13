@@ -66,6 +66,26 @@ function validBooking() {
 
 d(beforeAll, async () => {
     app = buildApp();
+
+    // Clean old E2E leftovers from any previous failed runs BEFORE the
+    // suite begins, so this suite's count assertion stays deterministic.
+    // Payments reference bookings with ON DELETE RESTRICT, so payment rows
+    // must be removed before their associated booking rows.
+    if (DB_CONFIGURED) {
+        const { query } = await import("../src/db/database.js");
+        const patterns = [
+            "gpc-v3p1-e2e-old%%@example.com",
+            "gpc-v3p1-e2e-old2%%@example.com",
+            "gpc-v3p1-e2e%%@example.com",
+        ];
+        for (const pattern of patterns) {
+            const rows = await query("SELECT id FROM bookings WHERE email LIKE $1", [pattern]);
+            for (const row of rows.rows) {
+                await query("DELETE FROM payments WHERE booking_id = $1", [row.id]);
+                await query("DELETE FROM bookings WHERE id = $1", [row.id]);
+            }
+        }
+    }
 });
 
 d(afterAll, async () => {
@@ -74,12 +94,10 @@ d(afterAll, async () => {
     // rows for the test booking must be removed before the booking itself.
     // (Notification rows cascade with the booking.)
     if (DB_CONFIGURED) {
-        const { query } = await import("../src/db/database.js");
-        await query(
-            "DELETE FROM payments WHERE booking_id IN (SELECT id FROM bookings WHERE email = $1)",
-            ["gpc-v3p1-e2e@example.com"]
-        );
-        await query("DELETE FROM bookings WHERE email = $1", ["gpc-v3p1-e2e@example.com"]);
+        if (createdBookingId !== null) {
+            await query("DELETE FROM payments WHERE booking_id = $1", [createdBookingId]);
+            await query("DELETE FROM bookings WHERE id = $1", [createdBookingId]);
+        }
     }
     await closePool();
 });
@@ -291,7 +309,7 @@ d(describe, "admin auth + protected APIs (real database)", () => {
         expect(missing.body.error.code).toBe("NOT_FOUND");
     });
 
-    itAuth("PATCH status: unauthorized → 401; invalid → 400; valid → 200 (then restored)", async () => {
+    itAuth("PATCH status: unauthorized → 401; invalid value → 400; invalid transition → 409; valid → 200", async () => {
         const login = await request(app)
             .post("/api/auth/login")
             .send({
@@ -320,17 +338,89 @@ d(describe, "admin auth + protected APIs (real database)", () => {
         expect(ok.body.booking.status).toBe("confirmed");
         expect(ok.body.booking.updated_at).not.toBe(ok.body.booking.created_at);
 
-        // Verify in the DB, then restore to pending before cleanup.
+        // Verified in the DB — the booking is now "confirmed".
         const { query } = await import("../src/db/database.js");
         const row = await query("SELECT status, updated_at FROM bookings WHERE id = $1", [createdBookingId]);
         expect(row.rows[0].status).toBe("confirmed");
 
-        const restore = await request(app)
+        // V4-P1: confirmed → pending is an INVALID transition and must be
+        // rejected server-side (409) without touching the row.
+        const bad = await request(app)
             .patch(`/api/admin/bookings/${createdBookingId}/status`)
             .set("Authorization", `Bearer ${token}`)
             .send({ status: "pending" });
-        expect(restore.status).toBe(200);
-        expect(restore.body.booking.status).toBe("pending");
+        expect(bad.status).toBe(409);
+        expect(bad.body.error.code).toBe("INVALID_STATUS_TRANSITION");
+        expect(JSON.stringify(bad.body)).not.toMatch(/stack|at \/|password|secret/i);
+
+        const row2 = await query("SELECT status FROM bookings WHERE id = $1", [createdBookingId]);
+        expect(row2.rows[0].status).toBe("confirmed");
+    });
+
+    itAuth("PATCH /api/admin/bookings/:id sets confirmed date/time, notes and assignment", async () => {
+        const login = await request(app)
+            .post("/api/auth/login")
+            .send({
+                username: process.env.E2E_ADMIN_USERNAME,
+                password: process.env.E2E_ADMIN_PASSWORD,
+            });
+        const token = login.body.token;
+
+        const res = await request(app)
+            .patch(`/api/admin/bookings/${createdBookingId}`)
+            .set("Authorization", `Bearer ${token}`)
+            .send({
+                confirmedDate: tomorrow(),
+                confirmedTime: "morning",
+                adminNotes: "E2E internal note — safe to delete.",
+                assignedTo: "E2E Technician",
+            });
+        expect(res.status).toBe(200);
+        expect(res.body.success).toBe(true);
+        expect(res.body.booking.confirmed_date).toBe(tomorrow());
+        expect(res.body.booking.confirmed_time).toBe("morning");
+        expect(res.body.booking.admin_notes).toBe("E2E internal note — safe to delete.");
+        expect(res.body.booking.assigned_to).toBe("E2E Technician");
+
+        const { query } = await import("../src/db/database.js");
+        const row = await query(
+            "SELECT confirmed_date, confirmed_time, admin_notes, assigned_to FROM bookings WHERE id = $1",
+            [createdBookingId]
+        );
+        expect(row.rows[0]).toMatchObject({
+            confirmed_time: "morning",
+            admin_notes: "E2E internal note — safe to delete.",
+            assigned_to: "E2E Technician",
+        });
+        // DATE columns arrive as JS Dates parsed at LOCAL midnight.
+        expect(new Date(row.rows[0].confirmed_date).getTime()).toBe(
+            new Date(tomorrow() + "T00:00:00").getTime()
+        );
+    });
+
+    itAuth("PATCH /api/admin/bookings/:id rejects invalid dates and empty bodies with 400", async () => {
+        const login = await request(app)
+            .post("/api/auth/login")
+            .send({
+                username: process.env.E2E_ADMIN_USERNAME,
+                password: process.env.E2E_ADMIN_PASSWORD,
+            });
+        const token = login.body.token;
+
+        for (const confirmedDate of ["2026-13-01", "31-12-2026", "2026-02-30"]) {
+            const res = await request(app)
+                .patch(`/api/admin/bookings/${createdBookingId}`)
+                .set("Authorization", `Bearer ${token}`)
+                .send({ confirmedDate });
+            expect(res.status).toBe(400);
+            expect(res.body.error.code).toBe("VALIDATION_ERROR");
+        }
+
+        const empty = await request(app)
+            .patch(`/api/admin/bookings/${createdBookingId}`)
+            .set("Authorization", `Bearer ${token}`)
+            .send({});
+        expect(empty.status).toBe(400);
     });
 });
 
@@ -346,16 +436,19 @@ d(describe, "V3-P3 payments + notifications (real database)", () => {
     const hmac = (data) => crypto.createHmac("sha256", WEBHOOK_SECRET).update(data).digest("hex");
 
     // Fake provider: order creation + signatures succeed (sandbox flow).
-    const fakeProvider = {
-        name: "razorpay",
-        createOrder: async ({ amountPaise, currency }) => ({
-            id: `order_test_e2e_${Date.now()}`,
-            amountPaise,
-            currency,
-        }),
-        verifyPaymentSignature: () => true,
-        verifyWebhookSignature: () => true,
-    };
+    function stableFakeProvider() {
+        let counter = 0;
+        return {
+            name: "razorpay",
+            createOrder: async ({ amountPaise, currency }) => ({
+                id: `order_test_e2e_static_${counter++}`,
+                amountPaise,
+                currency,
+            }),
+            verifyPaymentSignature: () => true,
+            verifyWebhookSignature: () => true,
+        };
+    }
     // Real provider in TEST mode with a known secret (real HMAC verification).
     const realProvider = createRazorpayProvider({
         mode: "test",
@@ -364,7 +457,7 @@ d(describe, "V3-P3 payments + notifications (real database)", () => {
         webhookSecret: WEBHOOK_SECRET,
     });
 
-    const appMock = buildApp({ paymentService: createPaymentService({ provider: fakeProvider }) });
+    const appMock = buildApp({ paymentService: createPaymentService({ provider: stableFakeProvider() }) });
     const appReal = buildApp({ paymentService: createPaymentService({ provider: realProvider }) });
 
     async function waitForNotification(type, timeoutMs = 5000) {
@@ -388,6 +481,36 @@ d(describe, "V3-P3 payments + notifications (real database)", () => {
         expect(names).toEqual(["notifications", "payments"]);
     });
 
+    it("migration 010 added the V4-P1 workflow columns to bookings", async () => {
+        const r = await query(`
+            SELECT column_name FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'bookings'
+              AND column_name IN (
+                  'confirmed_date', 'confirmed_time', 'admin_notes',
+                  'assigned_to', 'service_started_at', 'service_completed_at'
+              )
+        `);
+        expect(r.rows.map((x) => x.column_name).sort()).toEqual([
+            "admin_notes",
+            "assigned_to",
+            "confirmed_date",
+            "confirmed_time",
+            "service_completed_at",
+            "service_started_at",
+        ]);
+    });
+
+    it("notifications CHECK accepts the V4-P1 lifecycle types", async () => {
+        const r = await query(`
+            SELECT pg_get_constraintdef(oid) AS def
+            FROM pg_constraint
+            WHERE conrelid = 'public.notifications'::regclass AND contype = 'c'
+        `);
+        const def = r.rows.map((x) => x.def).join(" ");
+        expect(def).toMatch(/BOOKING_ASSIGNED/);
+        expect(def).toMatch(/BOOKING_IN_PROGRESS/);
+    });
+
     it("booking creation writes a BOOKING_CREATED notification audit row", async () => {
         expect(await waitForNotification("BOOKING_CREATED")).toBe(true);
         const r = await query(
@@ -398,18 +521,66 @@ d(describe, "V3-P3 payments + notifications (real database)", () => {
         expect(["sent", "failed", "pending"]).toContain(r.rows[0].status);
     });
 
-    it("status update writes a BOOKING_CONFIRMED notification audit row", async () => {
+    it("status update writes a BOOKING_ASSIGNED notification audit row", async () => {
+        // The booking is "confirmed" at this point (V3-P1 section).
         const login = await request(app).post("/api/auth/login").send({
             username: process.env.E2E_ADMIN_USERNAME,
             password: process.env.E2E_ADMIN_PASSWORD,
         });
         const token = login.body.token;
-        await request(app)
+        const res = await request(app)
+            .patch(`/api/admin/bookings/${createdBookingId}/status`)
+            .set("Authorization", `Bearer ${token}`)
+            .send({ status: "assigned" });
+        expect(res.status).toBe(200);
+        expect(res.body.booking.status).toBe("assigned");
+
+        expect(await waitForNotification("BOOKING_ASSIGNED")).toBe(true);
+    });
+
+    it("valid lifecycle transitions set service timestamps and notify; completed is terminal", async () => {
+        const login = await request(app).post("/api/auth/login").send({
+            username: process.env.E2E_ADMIN_USERNAME,
+            password: process.env.E2E_ADMIN_PASSWORD,
+        });
+        const token = login.body.token;
+
+        // assigned → in_progress sets service_started_at + notifies.
+        const prog = await request(app)
+            .patch(`/api/admin/bookings/${createdBookingId}/status`)
+            .set("Authorization", `Bearer ${token}`)
+            .send({ status: "in_progress" });
+        expect(prog.status).toBe(200);
+        expect(prog.body.booking.service_started_at).not.toBeNull();
+        expect(await waitForNotification("BOOKING_IN_PROGRESS")).toBe(true);
+
+        // in_progress → completed sets service_completed_at + notifies.
+        const done = await request(app)
+            .patch(`/api/admin/bookings/${createdBookingId}/status`)
+            .set("Authorization", `Bearer ${token}`)
+            .send({ status: "completed" });
+        expect(done.status).toBe(200);
+        expect(done.body.booking.service_completed_at).not.toBeNull();
+        expect(await waitForNotification("BOOKING_COMPLETED")).toBe(true);
+
+        const row = await query(
+            "SELECT status, service_started_at, service_completed_at FROM bookings WHERE id = $1",
+            [createdBookingId]
+        );
+        expect(row.rows[0].status).toBe("completed");
+        expect(row.rows[0].service_started_at).not.toBeNull();
+        expect(row.rows[0].service_completed_at).not.toBeNull();
+
+        // Completed is terminal: no transition out of it (409).
+        const bad = await request(app)
             .patch(`/api/admin/bookings/${createdBookingId}/status`)
             .set("Authorization", `Bearer ${token}`)
             .send({ status: "confirmed" });
+        expect(bad.status).toBe(409);
+        expect(bad.body.error.code).toBe("INVALID_STATUS_TRANSITION");
 
-        expect(await waitForNotification("BOOKING_CONFIRMED")).toBe(true);
+        const row2 = await query("SELECT status FROM bookings WHERE id = $1", [createdBookingId]);
+        expect(row2.rows[0].status).toBe("completed");
     });
 
     it("creates a real pending payment row linked to the booking", async () => {
@@ -537,8 +708,12 @@ d(describe, "V3-P3 payments + notifications (real database)", () => {
         expect(JSON.stringify(res.body)).not.toMatch(/key_secret|webhook_secret|password|jwt_secret|database_url/i);
     });
 
-    it("existing bookings are preserved (13 originals + this suite's test booking)", async () => {
+    it("existing bookings are preserved (14 originals + this suite's test booking)", async () => {
         const r = await query("SELECT count(*)::int AS n FROM bookings");
-        expect(r.rows[0].n).toBe(14); // 13 real + 1 E2E booking (cleaned up in afterAll)
+        // Cleanup of previous leftovers runs in beforeAll, before all tests.
+        // This suite then inserts exactly one E2E booking. The original
+        // baseline is 14 real customer bookings, so the observed count must
+        // be exactly 14 originals + 1 E2E = 15.
+        expect(r.rows[0].n).toBe(15);
     });
 });

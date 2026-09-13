@@ -520,6 +520,18 @@ a {
     color: var(--primary);
 }
 
+.status-badge--assigned {
+    background: var(--accent-soft);
+    border-color: rgba(168, 214, 78, 0.55);
+    color: #3d5a0e;
+}
+
+.status-badge--in_progress {
+    background: rgba(23, 107, 58, 0.12);
+    border-color: rgba(23, 107, 58, 0.5);
+    color: var(--primary);
+}
+
 .status-badge--completed {
     background: var(--accent-soft);
     border-color: rgba(168, 214, 78, 0.6);
@@ -671,6 +683,103 @@ a {
 .admin-detail-loading {
     color: var(--text-muted);
     margin: 0;
+}
+
+/* ---------- V4-P1 lifecycle display ---------- */
+
+.admin-lifecycle {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.35rem;
+    font-size: 0.85rem;
+}
+
+.admin-lifecycle__step {
+    display: inline-block;
+    padding: 0.15rem 0.55rem;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--white);
+    color: var(--text-muted);
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.admin-lifecycle__current {
+    background: var(--primary);
+    border-color: var(--primary);
+    color: var(--white);
+}
+
+.admin-lifecycle__arrow {
+    color: var(--text-muted);
+}
+
+/* ---------- V4-P1 notifications panel ---------- */
+
+.admin-notifications {
+    margin: 0;
+    padding: 0 0 0 1rem;
+    font-size: 0.85rem;
+}
+
+.admin-notifications li {
+    margin: 0.1rem 0;
+}
+
+/* ---------- V4-P1 schedule & notes form ---------- */
+
+.admin-detail-form {
+    margin-top: 1.25rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border);
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 0.6rem 1rem;
+}
+
+.admin-detail-form h3 {
+    grid-column: 1 / -1;
+    margin: 0 0 0.25rem;
+}
+
+.admin-detail-form label {
+    font-weight: 700;
+    font-size: 0.85rem;
+    margin-bottom: 0.25rem;
+}
+
+.admin-detail-form input[type="date"],
+.admin-detail-form input[type="text"],
+.admin-detail-form select,
+.admin-detail-form textarea {
+    width: 100%;
+    font: inherit;
+    padding: 0.55rem 0.7rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--white);
+    color: var(--dark);
+}
+
+.admin-detail-form input:focus,
+.admin-detail-form select:focus,
+.admin-detail-form textarea:focus {
+    outline: 3px solid var(--primary);
+    outline-offset: 1px;
+    border-color: var(--primary);
+}
+
+.admin-detail-form .admin-btn {
+    grid-column: 1 / -1;
+    justify-self: start;
+}
+
+.admin-status-control__terminal {
+    color: var(--text-muted);
+    margin: 0;
+    font-weight: 600;
 }
 
 /* ---------- responsive ---------- */

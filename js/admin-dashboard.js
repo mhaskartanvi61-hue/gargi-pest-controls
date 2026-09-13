@@ -4,16 +4,21 @@
      GET   /api/admin/bookings?status=&limit=&offset=
      GET   /api/admin/bookings/:id
      PATCH /api/admin/bookings/:id/status   (body: { status })
+   V4-P1 adds:
+     PATCH /api/admin/bookings/:id          (body: { confirmedDate,
+                                                confirmedTime, adminNotes,
+                                                assignedTo })
    All customer-controlled content is rendered with textContent (no
-   innerHTML), preventing XSS. The backend is the authority for statuses;
-   this UI never bypasses backend validation.
+   innerHTML), preventing XSS. The backend is the authority for statuses and
+   transitions; this UI never bypasses backend validation — it only
+   pre-filters the status select to the VALID next lifecycle steps.
    ========================================================================== */
 (function () {
     "use strict";
 
     var G = window.GPCAdmin;
 
-    var ALLOWED_STATUSES = ["pending", "confirmed", "completed", "cancelled"];
+    var ALLOWED_STATUSES = ["pending", "confirmed", "assigned", "in_progress", "completed", "cancelled"];
     var PAGE_SIZE = 20; // never > 100 (backend caps at 100)
 
     var state = {
@@ -114,6 +119,9 @@
             var tdStatus = document.createElement("td");
             tdStatus.appendChild(statusBadge(b.status));
 
+            var tdConfirmed = G.textEl("td", "", G.formatDate(b.confirmed_date));
+            var tdAssigned = G.textEl("td", "", b.assigned_to || "—");
+
             var tdCreated = G.textEl("td", "", G.formatDateTime(b.created_at));
 
             var tdAction = document.createElement("td");
@@ -130,6 +138,8 @@
             tr.appendChild(tdDate);
             tr.appendChild(tdTime);
             tr.appendChild(tdStatus);
+            tr.appendChild(tdConfirmed);
+            tr.appendChild(tdAssigned);
             tr.appendChild(tdCreated);
             tr.appendChild(tdAction);
 
@@ -244,6 +254,66 @@
         body.appendChild(p);
     }
 
+    function lifecycleNode(status) {
+        var MAIN = ["pending", "confirmed", "assigned", "in_progress", "completed"];
+        var steps = MAIN.slice();
+        if (status === "cancelled") steps.push("cancelled");
+        var wrap = document.createElement("div");
+        wrap.className = "admin-lifecycle";
+        wrap.setAttribute("aria-label", "Booking lifecycle");
+        for (var i = 0; i < steps.length; i++) {
+            if (i > 0) {
+                wrap.appendChild(G.textEl("span", "admin-lifecycle__arrow", "→"));
+            }
+            var step = G.textEl("span", "admin-lifecycle__step", G.statusLabel(steps[i]));
+            if (steps[i] === status) {
+                step.className += " admin-lifecycle__current";
+                step.setAttribute("aria-current", "step");
+            }
+            wrap.appendChild(step);
+        }
+        return wrap;
+    }
+
+    function notificationTypeLabel(t) {
+        var labels = {
+            BOOKING_CREATED: "Booking created",
+            BOOKING_CONFIRMED: "Booking confirmed",
+            BOOKING_ASSIGNED: "Booking assigned",
+            BOOKING_IN_PROGRESS: "Service in progress",
+            BOOKING_COMPLETED: "Booking completed",
+            BOOKING_CANCELLED: "Booking cancelled",
+            PAYMENT_SUCCESS: "Payment success",
+            PAYMENT_FAILED: "Payment failed",
+        };
+        return labels[t] || (t ? String(t) : "Unknown");
+    }
+
+    function notificationStatusLabel(s) {
+        var labels = { pending: "Pending", sent: "Sent", failed: "Failed" };
+        return labels[s] || (s ? String(s) : "—");
+    }
+
+    function notificationsNode(list) {
+        if (!list || list.length === 0) {
+            return G.textEl("span", "", "No notifications yet");
+        }
+        var wrap = document.createElement("ul");
+        wrap.className = "admin-notifications";
+        list.forEach(function (n) {
+            var li = document.createElement("li");
+            li.textContent =
+                notificationTypeLabel(n.type) +
+                " — " +
+                notificationStatusLabel(n.status) +
+                (n.channel ? " (" + n.channel + ")" : "") +
+                " — " +
+                (G.formatDateTime(n.created_at) || "—");
+            wrap.appendChild(li);
+        });
+        return wrap;
+    }
+
     function renderDetail(b) {
         var body = els.detailBody;
         if (!body) return;
@@ -265,6 +335,13 @@
         dl.appendChild(detailRow("Preferred time", b.preferred_time));
         dl.appendChild(detailRow("Customer message", b.message));
         dl.appendChild(detailRow("Current status", statusBadge(b.status)));
+        dl.appendChild(detailRow("Lifecycle", lifecycleNode(b.status)));
+        dl.appendChild(detailRow("Confirmed date", G.formatDate(b.confirmed_date)));
+        dl.appendChild(detailRow("Confirmed time", b.confirmed_time));
+        dl.appendChild(detailRow("Assigned to", b.assigned_to));
+        dl.appendChild(detailRow("Admin notes", b.admin_notes));
+        dl.appendChild(detailRow("Service started", G.formatDateTime(b.service_started_at)));
+        dl.appendChild(detailRow("Service completed", G.formatDateTime(b.service_completed_at)));
         dl.appendChild(detailRow("Created", G.formatDateTime(b.created_at)));
         dl.appendChild(detailRow("Updated", G.formatDateTime(b.updated_at)));
 
@@ -282,35 +359,51 @@
             dl.appendChild(detailRow("Payment", "No payment yet"));
         }
 
+        // V4-P1: notification trail (protected API data, safe fields only).
+        dl.appendChild(detailRow("Notifications", notificationsNode(b.notifications)));
+
         body.appendChild(dl);
 
-        // Status management (backend is the authority).
+        // Status management (backend is the authority; only VALID next
+        // lifecycle steps are offered).
         var statusBox = document.createElement("div");
         statusBox.className = "admin-status-control";
-        var statusLabel = G.textEl("label", "", "Update status");
-        statusLabel.setAttribute("for", "detail-status-select");
-        statusBox.appendChild(statusLabel);
+        var next = G.allowedNextStatuses(b.status);
+        if (next.length > 0) {
+            var statusLabel = G.textEl("label", "", "Update status");
+            statusLabel.setAttribute("for", "detail-status-select");
+            statusBox.appendChild(statusLabel);
 
-        var select = document.createElement("select");
-        select.id = "detail-status-select";
-        ALLOWED_STATUSES.forEach(function (s) {
-            var opt = document.createElement("option");
-            opt.value = s;
-            opt.textContent = G.statusLabel(s);
-            if (s === b.status) opt.selected = true;
-            select.appendChild(opt);
-        });
-        statusBox.appendChild(select);
+            var select = document.createElement("select");
+            select.id = "detail-status-select";
+            next.forEach(function (s) {
+                var opt = document.createElement("option");
+                opt.value = s;
+                opt.textContent = G.statusLabel(s);
+                select.appendChild(opt);
+            });
+            statusBox.appendChild(select);
 
-        var updateBtn = G.textEl("button", "admin-btn admin-btn--primary", "Update Status");
-        updateBtn.type = "button";
-        updateBtn.id = "detail-status-update";
-        updateBtn.addEventListener("click", function () {
-            updateStatus(b.id, select.value, updateBtn);
-        });
-        statusBox.appendChild(updateBtn);
+            var updateBtn = G.textEl("button", "admin-btn admin-btn--primary", "Update Status");
+            updateBtn.type = "button";
+            updateBtn.id = "detail-status-update";
+            updateBtn.addEventListener("click", function () {
+                updateStatus(b.id, select.value, updateBtn);
+            });
+            statusBox.appendChild(updateBtn);
+        } else {
+            var terminal = G.textEl(
+                "p",
+                "admin-status-control__terminal",
+                "This booking is " + G.statusLabel(b.status).toLowerCase() + " — no further status changes."
+            );
+            statusBox.appendChild(terminal);
+        }
 
         body.appendChild(statusBox);
+
+        // V4-P1: schedule & notes (confirmed date/time, assignment, notes).
+        body.appendChild(scheduleNotesForm(b));
     }
 
     function updateStatus(id, status, button) {
@@ -341,6 +434,125 @@
                 loadBookings();
                 loadSummary();
                 showDetailMessage("success", "Booking #" + id + " status updated to " + G.statusLabel(status) + ".");
+            })
+            .catch(function (err) {
+                showDetailMessage("error", safeMessageFor(err));
+            })
+            .then(function () {
+                if (button) button.disabled = false;
+            });
+    }
+
+    /* ---------- schedule & notes (V4-P1) ---------- */
+
+    function scheduleNotesForm(b) {
+        var box = document.createElement("div");
+        box.className = "admin-detail-form";
+        box.appendChild(G.textEl("h3", "", "Schedule & Notes"));
+
+        var dateLabel = G.textEl("label", "", "Confirmed date");
+        dateLabel.setAttribute("for", "detail-confirmed-date");
+        box.appendChild(dateLabel);
+        var dateInput = document.createElement("input");
+        dateInput.type = "date";
+        dateInput.id = "detail-confirmed-date";
+        if (b.confirmed_date) dateInput.value = b.confirmed_date;
+        box.appendChild(dateInput);
+
+        var timeLabel = G.textEl("label", "", "Confirmed time");
+        timeLabel.setAttribute("for", "detail-confirmed-time");
+        box.appendChild(timeLabel);
+        var timeSelect = document.createElement("select");
+        timeSelect.id = "detail-confirmed-time";
+        var unset = document.createElement("option");
+        unset.value = "";
+        unset.textContent = "Not set";
+        if (!b.confirmed_time) unset.selected = true;
+        timeSelect.appendChild(unset);
+        G.TIME_SLOTS.forEach(function (s) {
+            var opt = document.createElement("option");
+            opt.value = s;
+            opt.textContent = G.timeSlotLabel(s);
+            if (s === b.confirmed_time) opt.selected = true;
+            timeSelect.appendChild(opt);
+        });
+        box.appendChild(timeSelect);
+
+        var assignLabel = G.textEl("label", "", "Assigned to");
+        assignLabel.setAttribute("for", "detail-assigned-to");
+        box.appendChild(assignLabel);
+        var assignInput = document.createElement("input");
+        assignInput.type = "text";
+        assignInput.id = "detail-assigned-to";
+        assignInput.maxLength = 120;
+        if (b.assigned_to) assignInput.value = b.assigned_to;
+        box.appendChild(assignInput);
+
+        var notesLabel = G.textEl("label", "", "Internal notes");
+        notesLabel.setAttribute("for", "detail-admin-notes");
+        box.appendChild(notesLabel);
+        var notesInput = document.createElement("textarea");
+        notesInput.id = "detail-admin-notes";
+        notesInput.rows = 3;
+        notesInput.maxLength = 2000;
+        if (b.admin_notes) notesInput.textContent = b.admin_notes;
+        box.appendChild(notesInput);
+
+        var saveBtn = G.textEl("button", "admin-btn admin-btn--primary", "Save Details");
+        saveBtn.type = "button";
+        saveBtn.id = "detail-save";
+        saveBtn.addEventListener("click", function () {
+            saveDetails(b, saveBtn);
+        });
+        box.appendChild(saveBtn);
+
+        return box;
+    }
+
+    function saveDetails(b, button) {
+        var body = {};
+        var dateInput = document.getElementById("detail-confirmed-date");
+        var timeSelect = document.getElementById("detail-confirmed-time");
+        var assignInput = document.getElementById("detail-assigned-to");
+        var notesInput = document.getElementById("detail-admin-notes");
+
+        if (dateInput && dateInput.value && dateInput.value !== String(b.confirmed_date || "")) {
+            body.confirmedDate = dateInput.value;
+        }
+        if (timeSelect && timeSelect.value && timeSelect.value !== String(b.confirmed_time || "")) {
+            body.confirmedTime = timeSelect.value;
+        }
+        if (assignInput && assignInput.value.trim() !== String(b.assigned_to || "").trim()) {
+            body.assignedTo = assignInput.value.trim();
+        }
+        if (notesInput && notesInput.value.trim() !== String(b.admin_notes || "").trim()) {
+            // Empty string clears the notes — the backend accepts it.
+            body.adminNotes = notesInput.value.trim();
+        }
+
+        if (Object.keys(body).length === 0) {
+            showDetailMessage("error", "No changes to save.");
+            return;
+        }
+        if (button) button.disabled = true;
+
+        G.adminFetch("/api/admin/bookings/" + encodeURIComponent(b.id), {
+            method: "PATCH",
+            body: JSON.stringify(body),
+        })
+            .then(function (res) {
+                if (!res.ok || !res.data || !res.data.success) {
+                    var msg =
+                        res.data && res.data.error && res.data.error.code === "NOT_FOUND"
+                            ? "Booking not found."
+                            : "Something went wrong. Please try again.";
+                    showDetailMessage("error", msg);
+                    return;
+                }
+                openDetails(b.id, els.lastFocused);
+                loadBookings();
+                loadSummary();
+                showDetailMessage("success", "Booking #" + b.id + " details saved.");
             })
             .catch(function (err) {
                 showDetailMessage("error", safeMessageFor(err));

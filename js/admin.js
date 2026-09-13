@@ -156,12 +156,46 @@
     var STATUS_LABELS = {
         pending: "Pending",
         confirmed: "Confirmed",
+        assigned: "Assigned",
+        in_progress: "In Progress",
         completed: "Completed",
         cancelled: "Cancelled",
     };
 
     function statusLabel(s) {
         return STATUS_LABELS[s] || (s ? String(s) : "—");
+    }
+
+    /* V4-P1 booking lifecycle (mirrors the backend transition map). The
+       backend remains the authority — this only pre-filters the dashboard
+       select so admins see valid next steps. */
+    var STATUS_TRANSITIONS = {
+        pending: ["confirmed", "cancelled"],
+        confirmed: ["assigned", "cancelled"],
+        assigned: ["in_progress", "cancelled"],
+        in_progress: ["completed"],
+        completed: [],
+        cancelled: [],
+    };
+
+    function allowedNextStatuses(status) {
+        var next = STATUS_TRANSITIONS[status];
+        return next ? next.slice() : [];
+    }
+
+    /* Confirmed-time slots mirror the customer preferred-time slots exactly
+       (the historical 'morning' spelling is preserved for compatibility). */
+    var TIME_SLOTS = ["morning", "midday", "afternoon", "evening", "flexible"];
+
+    function timeSlotLabel(s) {
+        var labels = {
+            morning: "Morning",
+            midday: "Midday",
+            afternoon: "Afternoon",
+            evening: "Evening",
+            flexible: "Flexible",
+        };
+        return labels[s] || (s ? String(s) : "—");
     }
 
     function pad2(n) {
@@ -209,6 +243,10 @@
         textEl: textEl,
         serviceName: serviceName,
         statusLabel: statusLabel,
+        STATUS_TRANSITIONS: STATUS_TRANSITIONS,
+        allowedNextStatuses: allowedNextStatuses,
+        TIME_SLOTS: TIME_SLOTS,
+        timeSlotLabel: timeSlotLabel,
         formatDate: formatDate,
         formatDateTime: formatDateTime,
     };

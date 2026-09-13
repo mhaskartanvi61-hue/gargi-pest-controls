@@ -77,9 +77,18 @@ describe("notification service — record lifecycle", () => {
         await new Promise((r) => setTimeout(r, 20));
     });
 
-    it("supports exactly the 6 approved event types", () => {
+    it("supports exactly the 8 approved event types (V4-P1 adds assigned/in_progress)", () => {
         expect(NOTIFICATION_TYPES.sort()).toEqual(
-            ["BOOKING_CANCELLED", "BOOKING_COMPLETED", "BOOKING_CONFIRMED", "BOOKING_CREATED", "PAYMENT_FAILED", "PAYMENT_SUCCESS"].sort()
+            [
+                "BOOKING_CANCELLED",
+                "BOOKING_COMPLETED",
+                "BOOKING_CONFIRMED",
+                "BOOKING_CREATED",
+                "BOOKING_ASSIGNED",
+                "BOOKING_IN_PROGRESS",
+                "PAYMENT_FAILED",
+                "PAYMENT_SUCCESS",
+            ].sort()
         );
     });
 
@@ -141,35 +150,50 @@ describe("booking hooks — notifications never break the booking", () => {
         await expect(createBooking(bookingData)).resolves.toMatchObject({ id: 7, status: "pending" });
     });
 
-    it("updateBookingStatus enqueues CONFIRMED/COMPLETED/CANCELLED notifications", async () => {
-        for (const [status, type] of [["confirmed", "BOOKING_CONFIRMED"], ["completed", "BOOKING_COMPLETED"], ["cancelled", "BOOKING_CANCELLED"]]) {
+    it("updateBookingStatus enqueues lifecycle notifications for valid transitions", async () => {
+        const cases = [
+            ["pending", "confirmed", "BOOKING_CONFIRMED"],
+            ["confirmed", "assigned", "BOOKING_ASSIGNED"],
+            ["assigned", "in_progress", "BOOKING_IN_PROGRESS"],
+            ["in_progress", "completed", "BOOKING_COMPLETED"],
+            ["assigned", "cancelled", "BOOKING_CANCELLED"],
+        ];
+        for (const [current, target, type] of cases) {
             const query = vi.fn().mockImplementation((sql) => {
-                if (sql.includes("UPDATE bookings")) return Promise.resolve({ rows: [{ id: 7, status, created_at: new Date(), updated_at: new Date() }], rowCount: 1 });
+                if (sql.includes("SELECT status FROM bookings")) return Promise.resolve({ rows: [{ status: current }], rowCount: 1 });
+                if (sql.includes("UPDATE bookings")) return Promise.resolve({ rows: [{ id: 7, status: target, created_at: new Date(), updated_at: new Date() }], rowCount: 1 });
                 if (sql.includes("SELECT email FROM bookings")) return Promise.resolve({ rows: [{ email: "tanvi@example.com" }], rowCount: 1 });
                 return Promise.resolve({ rows: [], rowCount: 0 });
             });
             const notifications = vi.fn();
             const svc = createAdminBookingService({ query, notifications });
 
-            const row = await svc.updateBookingStatus(7, status);
-            expect(row.status).toBe(status);
+            const row = await svc.updateBookingStatus(7, target);
+            expect(row.status).toBe(target);
             expect(notifications).toHaveBeenCalledWith({ bookingId: 7, type, recipient: "tanvi@example.com" });
         }
     });
 
-    it("updateBookingStatus does NOT notify for pending (no lifecycle event)", async () => {
+    it("setting pending is rejected as an invalid transition and never notifies", async () => {
         const query = vi.fn().mockImplementation((sql) => {
-            if (sql.includes("UPDATE bookings")) return Promise.resolve({ rows: [{ id: 7, status: "pending" }], rowCount: 1 });
+            if (sql.includes("SELECT status FROM bookings")) return Promise.resolve({ rows: [{ status: "pending" }], rowCount: 1 });
             return Promise.resolve({ rows: [], rowCount: 0 });
         });
         const notifications = vi.fn();
         const svc = createAdminBookingService({ query, notifications });
-        await svc.updateBookingStatus(7, "pending");
+
+        await expect(svc.updateBookingStatus(7, "pending")).rejects.toMatchObject({
+            statusCode: 409,
+            code: "INVALID_STATUS_TRANSITION",
+        });
         expect(notifications).not.toHaveBeenCalled();
+        // Only the transition check ran — the UPDATE was never issued.
+        expect(query).toHaveBeenCalledTimes(1);
     });
 
     it("updateBookingStatus notification failure never fails the status update", async () => {
         const query = vi.fn().mockImplementation((sql) => {
+            if (sql.includes("SELECT status FROM bookings")) return Promise.resolve({ rows: [{ status: "pending" }], rowCount: 1 });
             if (sql.includes("UPDATE bookings")) return Promise.resolve({ rows: [{ id: 7, status: "confirmed" }], rowCount: 1 });
             if (sql.includes("SELECT email FROM bookings")) return Promise.reject(new Error("db down"));
             return Promise.resolve({ rows: [], rowCount: 0 });
