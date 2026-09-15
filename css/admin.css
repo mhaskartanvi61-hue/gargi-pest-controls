@@ -130,6 +130,11 @@ a {
     width: 40px;
     height: 40px;
     border-radius: 8px;
+    /* Official logo artwork (square JPEG): object-fit keeps the original
+       aspect ratio — never stretched or distorted. */
+    object-fit: contain;
+    background: var(--white);
+    padding: 2px;
 }
 
 .admin-brand__name {
@@ -265,6 +270,8 @@ a {
     width: 60px;
     height: 60px;
     margin: 0 auto 0.75rem;
+    /* Official logo artwork (square JPEG) on the white login card. */
+    object-fit: contain;
 }
 
 .admin-login-card h1 {
