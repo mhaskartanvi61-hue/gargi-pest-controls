@@ -144,9 +144,14 @@ test("booking form has address + schedule fields with labels", () => {
         if (!contact.includes('for="' + id + '"')) throw new Error("missing label " + id);
     }
 });
-test("booking form grouped into 4 fieldsets", () => {
-    const n = (contact.match(/<fieldset class="form-fieldset">/g) || []).length;
-    if (n !== 4) throw new Error("found " + n);
+test("booking form grouped into 6 fieldsets (mode + org + details + address + schedule + message)", () => {
+    const n = (contact.match(/<fieldset class="form-fieldset"[^>]*>/g) || []).length;
+    if (n !== 6) throw new Error("found " + n);
+});
+test("booking form has the two booking modes (V4-PB)", () => {
+    if (!contact.includes('value="residential"')) throw new Error("missing residential mode");
+    if (!contact.includes('value="commercial"')) throw new Error("missing commercial mode");
+    if (!contact.includes('id="org-fieldset"')) throw new Error("missing org fieldset");
 });
 test("address-first availability messaging present", () => {
     if (!contact.includes("Enter your complete service address so we can determine service availability")) throw new Error("missing hint");

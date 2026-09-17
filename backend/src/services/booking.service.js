@@ -16,8 +16,9 @@ const FIND_SERVICE_SQL = `
 const INSERT_SQL = `
     INSERT INTO bookings
         (name, phone, email, service, service_id, address, locality, city, pincode,
-         preferred_date, preferred_time, message)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+         preferred_date, preferred_time, message, booking_mode, org_name,
+         org_contact_name, org_type)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
     RETURNING id, created_at
 `;
 
@@ -59,6 +60,12 @@ function createBookingService({
                 data.preferredDate,
                 data.preferredTime,
                 data.message,
+                // V4-PB: mode defaults to 'residential' (schema-level default);
+                // organization fields are present only for commercial bookings.
+                data.mode || "residential",
+                data.orgName || null,
+                data.orgContactName || null,
+                data.orgType || null,
             ]
         );
 

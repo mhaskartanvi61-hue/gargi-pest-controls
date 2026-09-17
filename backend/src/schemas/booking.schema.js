@@ -98,24 +98,105 @@ const preferredTimeSchema = z.enum(TIME_SLOTS, {
     message: "Please choose a valid time slot.",
 });
 
+// V4-PB: two booking modes. The enum values are the storage values used by
+// Migration 016 (bookings.booking_mode CHECK) — display labels live in the
+// frontend and admin UI only.
+const BOOKING_MODES = ["residential", "commercial"];
+
+const bookingModeSchema = z
+    .enum(BOOKING_MODES, {
+        message: "Please select the property type (Home/Bungalow or Building/Society/School/Company).",
+    })
+    .default("residential");
+
+const ORG_TYPES = ["building", "society", "school", "company", "other"];
+
+const orgTypeSchema = z
+    .enum(ORG_TYPES, {
+        message: "Please select the type of premises.",
+    })
+    .nullish();
+
+const orgNameSchema = z
+    .string({ message: "Please enter the organization / building / society name." })
+    .trim()
+    .min(2, "Please enter the organization / building / society name.")
+    .max(120, "Organization name is too long.")
+    .nullish();
+
+const orgContactNameSchema = z
+    .string({ message: "Please enter the contact person's name." })
+    .trim()
+    .min(2, "Please enter the contact person's name.")
+    .max(80, "Contact person name is too long.")
+    .regex(/[\p{L}]/u, "Please enter the contact person's name.")
+    .nullish();
+
 const messageSchema = z
     .string({ message: "Please describe the pest problem." })
     .trim()
     .min(10, "Please provide a few details (at least 10 characters).")
     .max(1000, "Message is too long.");
 
-const bookingCreateSchema = z.object({
-    name: nameSchema,
-    phone: phoneSchema,
-    email: emailSchema,
-    service: serviceSchema,
-    address: addressSchema,
-    locality: localitySchema,
-    city: citySchema,
-    pincode: pincodeSchema,
-    preferredDate: preferredDateSchema,
-    preferredTime: preferredTimeSchema,
-    message: messageSchema,
-});
+const bookingCreateSchema = z
+    .object({
+        name: nameSchema,
+        phone: phoneSchema,
+        email: emailSchema,
+        service: serviceSchema,
+        address: addressSchema,
+        locality: localitySchema,
+        city: citySchema,
+        pincode: pincodeSchema,
+        preferredDate: preferredDateSchema,
+        preferredTime: preferredTimeSchema,
+        message: messageSchema,
+        // V4-PB: mode + organization fields. mode defaults to 'residential'
+        // so older clients (and the existing V3 form) keep working unchanged.
+        mode: bookingModeSchema,
+        orgType: orgTypeSchema,
+        orgName: orgNameSchema,
+        orgContactName: orgContactNameSchema,
+    })
+    // V4-PB conditional rules: only COMMERCIAL bookings may carry (and must
+    // carry) organization details. Residential bookings must not send them,
+    // so a stray value can never silently masquerade as property data.
+    .superRefine((data, ctx) => {
+        if (data.mode !== "commercial") {
+            for (const field of ["orgType", "orgName", "orgContactName"]) {
+                if (data[field] !== null && data[field] !== undefined && data[field] !== "") {
+                    ctx.addIssue({
+                        code: "custom",
+                        path: [field],
+                        message: "Organization details apply only to Building/Society/School/Company bookings.",
+                    });
+                }
+            }
+            return;
+        }
+        if (!data.orgName) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["orgName"],
+                message: "Please enter the organization / building / society name.",
+            });
+        }
+        if (!data.orgType) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["orgType"],
+                message: "Please select the type of premises.",
+            });
+        }
+        // The contact person is optional for organizations — the submitter
+        // (name above) remains the primary contact when it is omitted.
+    });
 
-module.exports = { bookingCreateSchema, SERVICES, TIME_SLOTS, SERVICE_AREA_CITIES };
+module.exports = {
+    bookingCreateSchema,
+    SERVICES,
+    TIME_SLOTS,
+    SERVICE_AREA_CITIES,
+    BOOKING_MODES,
+    ORG_TYPES,
+};

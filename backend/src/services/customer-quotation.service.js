@@ -71,7 +71,8 @@ const CUSTOMER_QUOTATION_COLUMNS = `
 
 /** Safe booking fields the customer may see about themselves. */
 const CUSTOMER_BOOKING_COLUMNS = `
-    b.name, b.phone, b.email, b.service, b.address, b.locality, b.city, b.pincode
+    b.name, b.phone, b.email, b.service, b.address, b.locality, b.city, b.pincode,
+    b.booking_mode, b.org_name, b.org_contact_name, b.org_type
 `;
 
 /** Customer-safe line item columns. */
@@ -133,6 +134,16 @@ function buildCustomerPayload(quotationRow, bookingRow, itemsRows) {
                   locality: bookingRow.locality,
                   city: bookingRow.city,
                   pincode: bookingRow.pincode,
+                  // V4-PB: mode + organization details for commercial bookings
+                  // (undefined collapses away entirely for residential rows).
+                  ...(bookingRow.booking_mode === "commercial"
+                      ? {
+                            bookingMode: "commercial",
+                            orgName: bookingRow.org_name || undefined,
+                            orgContactName: bookingRow.org_contact_name || undefined,
+                            orgType: bookingRow.org_type || undefined,
+                        }
+                      : {}),
               }
             : null,
         items: (itemsRows || []).map((it) => ({

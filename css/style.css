@@ -979,6 +979,65 @@ ul {
     margin: 0;
 }
 
+/* ---------- V4-PB: property-type (booking mode) selector ---------- */
+
+.form-grid--mode {
+    grid-template-columns: 1fr 1fr;
+}
+
+.form-field--mode input[type="radio"] {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+}
+
+.form-field--mode label {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    padding: 0.9rem 1rem;
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius-sm);
+    background: var(--white);
+    cursor: pointer;
+    font-weight: 600;
+    transition: border-color 0.2s ease, box-shadow 0.2s ease, background 0.2s ease;
+}
+
+.form-field--mode label:hover {
+    border-color: var(--primary);
+}
+
+.form-field--mode input[type="radio"]:focus-visible + label {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px var(--primary-soft);
+}
+
+.form-field--mode input[type="radio"]:checked + label {
+    border-color: var(--primary);
+    background: var(--primary-soft);
+    box-shadow: 0 0 0 1.5px var(--primary);
+}
+
+.form-field--mode .mode-title {
+    font-size: 0.95rem;
+    color: var(--dark);
+}
+
+.form-field--mode .mode-desc {
+    font-size: 0.8rem;
+    font-weight: 400;
+    color: var(--text-muted);
+}
+
+@media (max-width: 600px) {
+    .form-grid--mode {
+        grid-template-columns: 1fr;
+    }
+}
+
 .form-success {
     display: none;
     margin-bottom: 1.25rem;

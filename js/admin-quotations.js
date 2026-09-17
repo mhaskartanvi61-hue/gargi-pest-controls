@@ -94,6 +94,18 @@
         return badge;
     }
 
+    /* V4-PB: premises-type labels (mirror the backend ORG_TYPES domain). */
+    function orgTypeLabel(orgType) {
+        var labels = {
+            building: "Building",
+            society: "Housing Society",
+            school: "School / Educational Institution",
+            company: "Company / Office",
+            other: "Other Organization",
+        };
+        return labels[orgType] || (orgType ? String(orgType) : "—");
+    }
+
     function setMessage(kind, message) {
         var box = kind === "error" ? els.quotationError : els.quotationSuccess;
         if (!box) return;
@@ -495,6 +507,18 @@
 
         // Customer information — read from the linked booking by the server.
         if (q.booking) {
+            // V4-PB: booking mode + organization details for commercial bookings.
+            var isCommercial = q.booking.booking_mode === "commercial";
+            dl.appendChild(detailRow("Booking type", isCommercial ? "Building / Society / School / Company" : "Home / Bungalow"));
+            if (isCommercial && q.booking.org_name) {
+                dl.appendChild(detailRow("Organization / Building / Society", q.booking.org_name));
+            }
+            if (isCommercial && q.booking.org_type) {
+                dl.appendChild(detailRow("Premises type", orgTypeLabel(q.booking.org_type)));
+            }
+            if (isCommercial && q.booking.org_contact_name) {
+                dl.appendChild(detailRow("Contact person", q.booking.org_contact_name));
+            }
             dl.appendChild(detailRow("Customer name", q.booking.name));
             dl.appendChild(detailRow("Phone", q.booking.phone));
             dl.appendChild(detailRow("Email", q.booking.email));

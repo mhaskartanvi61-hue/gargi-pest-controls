@@ -197,8 +197,11 @@ function createQuotationService({
 
         if (includeBooking) {
             // Customer-facing data comes ONLY from the booking — never re-entered.
+            // V4-PB: booking mode + organization fields ride along for the
+            // admin quotation view (residential rows simply carry NULLs).
             const booking = await query(
-                `SELECT id, name, phone, email, service, address, locality, city, pincode
+                `SELECT id, name, phone, email, service, address, locality, city, pincode,
+                        booking_mode, org_name, org_contact_name, org_type
                  FROM bookings WHERE id = $1`,
                 [quotation.booking_id]
             );

@@ -171,19 +171,65 @@
         },
         time: function (value) {
             return value !== "" ? "" : "Please choose a preferred time slot.";
+        },
+        // V4-PB: property-type mode. Radio inputs are never blank (one is
+        // always checked), so this only fails if the form was tampered with.
+        mode: function (value) {
+            return value === "residential" || value === "commercial"
+                ? ""
+                : "Please select the property type.";
+        },
+        orgType: function (value) {
+            return value !== "" ? "" : "Please select the type of premises.";
+        },
+        orgName: function (value) {
+            return value.trim().length >= 2
+                ? ""
+                : "Please enter the organization / building / society name.";
+        },
+        orgContactName: function (value) {
+            // Optional — but a value must look like a name when provided.
+            if (value.trim() === "") return "";
+            return /[A-Za-z\u00C0-\u024F]/.test(value.trim())
+                ? ""
+                : "Please enter the contact person's name.";
         }
     };
 
-    function validateField(field) {
+    /* V4-PB: validateField accepts an optional context so the two booking
+       modes share one code path:
+       - o.mode — the currently selected booking mode (residential default);
+       - o.isOrgField — the field belongs to the organization section, which
+         is validated ONLY for commercial bookings;
+       - o.value — the value to validate (radio groups report the CHECKED
+         radio's value, not the first input's own value). */
+    function validateField(field, opts) {
+        var o = opts || {};
         var input = field.querySelector("input, select, textarea");
         if (!input) return true;
+
+        // Organization fields are irrelevant for residential bookings — they
+        // never block submission and any stale error state is cleared.
+        if (o.mode === "residential" && o.isOrgField) {
+            field.classList.remove("is-invalid");
+            var staleError = field.querySelector(".field-error");
+            if (staleError) staleError.textContent = "";
+            input.removeAttribute("aria-invalid");
+            return true;
+        }
 
         var validator = validators[input.name];
         if (!validator) return true;
 
-        var error = validator(input.value);
+        var error = validator(o.value !== undefined ? o.value : input.value);
         field.classList.toggle("is-invalid", error !== "");
         var errorEl = field.querySelector(".field-error");
+        // Some compact fields (the property-type radios) keep their error
+        // message outside the .form-field wrapper — fall back to the shared
+        // id-based error element (<input name>-error).
+        if (!errorEl && input.name) {
+            errorEl = document.getElementById(input.name + "-error");
+        }
         if (errorEl) errorEl.textContent = error;
         input.setAttribute("aria-invalid", error !== "" ? "true" : "false");
         return error === "";
@@ -221,6 +267,45 @@
             form.querySelectorAll(".form-field")
         );
         var suppressBlurUntil = 0;
+
+        /* V4-PB: two booking modes — Home/Bungalow (residential, the
+           long-standing default) and Building/Society/School/Company
+           (commercial). The organization section is shown only for
+           commercial bookings; residential submissions never carry
+           organization fields, exactly matching the backend schema rules. */
+        var orgFieldset = document.getElementById("org-fieldset");
+
+        function selectedMode() {
+            var checked = form.querySelector('input[name="mode"]:checked');
+            return checked ? checked.value : "residential";
+        }
+
+        function updateModeUI() {
+            if (orgFieldset) orgFieldset.hidden = selectedMode() !== "commercial";
+        }
+
+        function isOrgField(field) {
+            return !!(orgFieldset && orgFieldset.contains(field));
+        }
+
+        function fieldContext(field, input) {
+            // Some .form-field wrappers hold no form control at all (e.g. the
+            // submit-button cell) — a benign context keeps validateField's
+            // own guards in charge.
+            if (!input) {
+                return { mode: selectedMode(), isOrgField: false, value: undefined };
+            }
+            return {
+                mode: selectedMode(),
+                isOrgField: isOrgField(field),
+                value: input.type === "radio" ? selectedMode() : input.value,
+            };
+        }
+
+        form.querySelectorAll('input[name="mode"]').forEach(function (radio) {
+            radio.addEventListener("change", updateModeUI);
+        });
+        updateModeUI();
 
         function setFormError(message) {
             if (!formError) return;
@@ -275,16 +360,16 @@
             if (!input) return;
             input.addEventListener("blur", function () {
                 if (Date.now() < suppressBlurUntil) return;
-                validateField(field);
+                validateField(field, fieldContext(field, input));
             });
             input.addEventListener("input", function () {
                 if (field.classList.contains("is-invalid")) {
-                    validateField(field);
+                    validateField(field, fieldContext(field, input));
                 }
             });
             input.addEventListener("change", function () {
                 if (field.classList.contains("is-invalid")) {
-                    validateField(field);
+                    validateField(field, fieldContext(field, input));
                 }
             });
         });
@@ -296,9 +381,11 @@
             var firstInvalid = null;
 
             fields.forEach(function (field) {
-                var ok = validateField(field);
+                var input = field.querySelector("input, select, textarea");
+                if (!input) return; // wrapper-only fields (submit button) need no validation
+                var ok = validateField(field, fieldContext(field, input));
                 if (!ok && allValid) {
-                    firstInvalid = field.querySelector("input, select, textarea");
+                    firstInvalid = input;
                 }
                 allValid = allValid && ok;
             });
@@ -320,8 +407,26 @@
     };
 
                 var apiFieldName = fieldNameMap[input.name] || input.name;
+                 // V4-PB: the two property-type radios share the name
+                 // "mode" — collect the CHECKED value, never the first.
+                 if (input.type === "radio") {
+                     data[apiFieldName] = selectedMode();
+                     return;
+                 }
                  data[apiFieldName] = input.value.trim();
     });
+
+            // V4-PB: organization fields exist in the DOM even when hidden.
+            // A residential submission must never carry them (the backend
+            // rejects that combination) — strip them explicitly.
+            if (selectedMode() !== "commercial") {
+                delete data.orgType;
+                delete data.orgName;
+                delete data.orgContactName;
+            } else {
+                // Optional contact person: an empty value stays absent.
+                if (!data.orgContactName) delete data.orgContactName;
+            }
 
             var submitBtn = form.querySelector('button[type="submit"]');
             var btnLabel = submitBtn ? submitBtn.textContent : "";
@@ -349,6 +454,9 @@
                         fields.forEach(function (field) {
                             field.classList.remove("is-invalid");
                         });
+                        // V4-PB: form.reset() restores the checked radio to
+                        // the residential default — keep the UI in step.
+                        updateModeUI();
                         var ref =
                             result.body.booking && result.body.booking.id
                                 ? " Reference #" + result.body.booking.id + "."

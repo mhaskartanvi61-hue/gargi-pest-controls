@@ -89,6 +89,20 @@
 
     /* ---------- booking list ---------- */
 
+    /* V4-PB: booking-mode badge — the two-mode discriminator introduced by
+       Migration 016. Unknown/missing values degrade to a neutral "Home"
+       chip: pre-migration rows are residential by definition. */
+    function modeBadge(mode) {
+        var known = mode === "residential" || mode === "commercial";
+        var isCommercial = mode === "commercial";
+        var badge = G.textEl(
+            "span",
+            "mode-badge " + (isCommercial ? "mode-badge--commercial" : "mode-badge--residential"),
+            known ? (isCommercial ? "Building / Society / School / Company" : "Home / Bungalow") : "Home / Bungalow"
+        );
+        return badge;
+    }
+
     function statusBadge(status) {
         var badge = G.textEl("span", "status-badge status-badge--" + (ALLOWED_STATUSES.indexOf(status) !== -1 ? status : "unknown"));
         badge.textContent = G.statusLabel(status);
@@ -109,7 +123,11 @@
             var tr = document.createElement("tr");
 
             var tdId = G.textEl("td", "", "#" + b.id);
-            var tdCustomer = G.textEl("td", "", b.name || "—");
+            var tdCustomer = document.createElement("td");
+            tdCustomer.appendChild(G.textEl("span", "", b.name || "—"));
+            // V4-PB: booking mode chip — Home/Bungalow vs Building/Society/…
+            tdCustomer.appendChild(document.createElement("br"));
+            tdCustomer.appendChild(modeBadge(b.booking_mode));
 
             var tdService = G.textEl("td", "", G.serviceName(b.service));
             var tdArea = G.textEl("td", "", (b.city || "—") + (b.locality ? " / " + b.locality : ""));
@@ -349,6 +367,13 @@
         dl.className = "admin-detail-list";
 
         dl.appendChild(detailRow("Booking ID", "#" + b.id));
+        // V4-PB: booking mode + organization details (commercial only).
+        dl.appendChild(detailRow("Booking type", modeBadge(b.booking_mode)));
+        if (b.booking_mode === "commercial") {
+            if (b.org_name) dl.appendChild(detailRow("Organization / Building / Society", b.org_name));
+            if (b.org_type) dl.appendChild(detailRow("Premises type", orgTypeLabel(b.org_type)));
+            if (b.org_contact_name) dl.appendChild(detailRow("Contact person", b.org_contact_name));
+        }
         dl.appendChild(detailRow("Customer name", b.name));
         dl.appendChild(detailRow("Phone", b.phone));
         dl.appendChild(detailRow("Email", b.email));
@@ -635,6 +660,18 @@
     function formatPaise(paise) {
         if (typeof paise !== "number" || isNaN(paise)) return "—";
         return (paise / 100).toFixed(2);
+    }
+
+    /* V4-PB: premises-type labels (mirror the backend ORG_TYPES domain). */
+    function orgTypeLabel(orgType) {
+        var labels = {
+            building: "Building",
+            society: "Housing Society",
+            school: "School / Educational Institution",
+            company: "Company / Office",
+            other: "Other Organization",
+        };
+        return labels[orgType] || (orgType ? String(orgType) : "—");
     }
 
     /* ---------- logout ---------- */

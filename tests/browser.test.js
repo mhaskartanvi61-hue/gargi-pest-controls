@@ -249,6 +249,95 @@ async function main() {
                     ));
                     test("form: date input min is set to today", dateMin.min === dateMin.today, JSON.stringify(dateMin));
 
+                    /* ---------- V4-PB: two booking modes ---------- */
+
+                    const modeDefault = JSON.parse(await evaluate(
+                        "(function(){var org=document.getElementById('org-fieldset');" +
+                        "var res=document.getElementById('mode-residential');" +
+                        "var com=document.getElementById('mode-commercial');" +
+                        "return JSON.stringify({orgHidden:org.hidden,resChecked:res.checked,comChecked:com.checked});})()"
+                    ));
+                    test("form: residential mode is the default and org section is hidden",
+                        modeDefault.orgHidden && modeDefault.resChecked && !modeDefault.comChecked,
+                        JSON.stringify(modeDefault));
+
+                    const modeToggle = JSON.parse(await evaluate(
+                        "(function(){document.getElementById('mode-commercial').click();" +
+                        "var org=document.getElementById('org-fieldset');" +
+                        "var shown=!org.hidden;" +
+                        "document.getElementById('mode-residential').click();" +
+                        "var hiddenAgain=org.hidden;" +
+                        "return JSON.stringify({shown:shown,hiddenAgain:hiddenAgain});})()"
+                    ));
+                    test("form: selecting commercial shows org section, residential hides it again",
+                        modeToggle.shown && modeToggle.hiddenAgain, JSON.stringify(modeToggle));
+
+                    const FILL_COMMERCIAL =
+                        "var t=new Date();t.setDate(t.getDate()+3);var iso=t.toISOString().slice(0,10);" +
+                        "document.getElementById('mode-commercial').click();" +
+                        "document.getElementById('orgType').value='society';" +
+                        "document.getElementById('orgName').value='Green Residency CHS';" +
+                        "document.getElementById('orgContactName').value='Society Secretary';" +
+                        "document.getElementById('name').value='Test User';" +
+                        "document.getElementById('phone').value='+91 98765 43210';" +
+                        "document.getElementById('email').value='test@example.com';" +
+                        "document.getElementById('service').value='general';" +
+                        "document.getElementById('message').value='Please inspect our society for cockroaches.';" +
+                        "document.getElementById('address').value='Tower B, Green Residency, Near City Mall';" +
+                        "document.getElementById('area').value='Green Park';" +
+                        "document.getElementById('city').value='Thane';" +
+                        "document.getElementById('pincode').value='400607';" +
+                        "document.getElementById('date').value=iso;" +
+                        "document.getElementById('time').value='morning';";
+
+                    const commercialMissingOrg = JSON.parse(await evaluate(
+                        "(function(){var f=document.getElementById('enquiry-form');" +
+                        FILL_COMMERCIAL +
+                        "document.getElementById('orgName').value='';" +
+                        "f.requestSubmit();" +
+                        "var inv=f.querySelectorAll('.form-field.is-invalid').length;" +
+                        "var err=document.getElementById('orgName-error').textContent;" +
+                        "return JSON.stringify({invalid:inv,err:err});})()"
+                    ));
+                    test("form: commercial booking without org name is blocked with a field error",
+                        commercialMissingOrg.invalid >= 1 && /organization/i.test(commercialMissingOrg.err),
+                        JSON.stringify(commercialMissingOrg));
+
+                    const commercialOk = JSON.parse(await evaluate(
+                        "(async function(){var f=document.getElementById('enquiry-form');" +
+                        "window.fetch=function(u,o){window.__lastBody=JSON.parse(o.body);return Promise.resolve({ok:true,status:201,json:function(){return Promise.resolve({success:true,message:'Booking enquiry received.',booking:{id:42,status:'pending'}});}});};" +
+                        FILL_COMMERCIAL +
+                        "f.requestSubmit();" +
+                        "await new Promise(function(r){setTimeout(r,150);});" +
+                        "var b=window.__lastBody||{};" +
+                        "return JSON.stringify({success:document.getElementById('form-success').classList.contains('is-visible')," +
+                        "mode:b.mode,orgType:b.orgType,orgName:b.orgName,orgContact:b.orgContactName," +
+                        "noLeak:document.getElementById('form-error').textContent===''&&(" +
+                        "b.orgContactName===undefined||b.orgContactName==='Society Secretary')});})()"
+                    ));
+                    test("form: valid commercial submit sends mode + org fields to the API",
+                        commercialOk.success && commercialOk.mode === "commercial" &&
+                        commercialOk.orgType === "society" && commercialOk.orgName === "Green Residency CHS" &&
+                        commercialOk.orgContact === "Society Secretary",
+                        JSON.stringify(commercialOk));
+
+                    const residentialStrips = JSON.parse(await evaluate(
+                        "(async function(){var f=document.getElementById('enquiry-form');" +
+                        "window.fetch=function(u,o){window.__lastBody=JSON.parse(o.body);return Promise.resolve({ok:true,status:201,json:function(){return Promise.resolve({success:true,message:'ok',booking:{id:7,status:'pending'}});}});};" +
+                        FILL_COMMERCIAL +
+                        "document.getElementById('mode-residential').click();" +
+                        "f.requestSubmit();" +
+                        "await new Promise(function(r){setTimeout(r,150);});" +
+                        "var b=window.__lastBody||{};" +
+                        "return JSON.stringify({success:document.getElementById('form-success').classList.contains('is-visible')," +
+                        "mode:b.mode,orgType:b.orgType,orgName:b.orgName,orgContact:b.orgContactName});})()"
+                    ));
+                    test("form: residential submission never carries organization fields",
+                        residentialStrips.success && residentialStrips.mode === "residential" &&
+                        residentialStrips.orgType === undefined && residentialStrips.orgName === undefined &&
+                        residentialStrips.orgContact === undefined,
+                        JSON.stringify(residentialStrips));
+
                     const faq = JSON.parse(await evaluate(
                         "(function(){var btn=document.querySelector('.faq-item__q');" +
                         "var panel=document.getElementById(btn.getAttribute('aria-controls'));" +

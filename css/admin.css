@@ -1150,3 +1150,26 @@ a {
 .admin-empty .admin-btn {
     margin-top: 0.25rem;
 }
+/* ---------- V4-PB: booking-mode badges (residential / commercial) ---------- */
+
+.mode-badge {
+    display: inline-block;
+    padding: 0.14rem 0.55rem;
+    border-radius: 999px;
+    font-size: 0.72rem;
+    font-weight: 700;
+    border: 1px solid transparent;
+    white-space: nowrap;
+}
+
+.mode-badge--residential {
+    background: var(--accent-soft);
+    border-color: rgba(168, 214, 78, 0.55);
+    color: #3d5a0e;
+}
+
+.mode-badge--commercial {
+    background: rgba(23, 107, 58, 0.12);
+    border-color: rgba(23, 107, 58, 0.45);
+    color: var(--primary);
+}

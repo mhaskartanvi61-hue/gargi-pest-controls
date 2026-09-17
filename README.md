@@ -369,6 +369,26 @@ node tests/server.js &               # then:
 node tests/admin-browser.test.js     # quotation browser tests (API stubbed)
 ```
 
+## Booking Modes (V4-PB)
+
+The public booking form supports two clearly separated modes:
+
+- **Home / Bungalow** (`residential`) — the long-standing default; existing forms and API clients keep working unchanged.
+- **Building / Society / School / Company** (`commercial`) — additionally collects the premises type (`building|society|school|company|other`), the organization/building/society name, and an optional contact person.
+
+### Rules
+
+- The mode is **server-validated** (`booking.schema.js`): commercial bookings require `orgName` + `orgType`; residential bookings must NOT send organization fields (a stray value is rejected, never silently stored).
+- The selected mode is **stored reliably** (`bookings.booking_mode`, Migration 016 — NOT NULL DEFAULT 'residential' + CHECK). Old bookings are residential by definition; no backfill was needed.
+- Admin dashboard rows and the booking/quotation detail views show a **Home / Bungalow** or **Building / Society / School / Company** chip plus the organization details for commercial bookings.
+- Quotations continue to read customer/property data from the linked booking — no data duplication; the customer quotation view shows the organization block for commercial bookings.
+
+```bash
+psql "$DATABASE_URL" -f backend/src/db/migrations/016_booking_modes.sql
+```
+
+Rollback: `backend/src/db/migrations/rollback/016_booking_modes.sql`.
+
 ## Roadmap
 
 - **V3-P4** — Production Hardening (including live payment configuration)

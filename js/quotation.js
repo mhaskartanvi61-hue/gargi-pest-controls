@@ -54,6 +54,10 @@
             "quote-issue-date", "quote-valid-until",
             "quote-expired-note",
             "cust-row-name", "quote-customer-name",
+            /* V4-PB: organization rows (commercial bookings only). */
+            "cust-row-org-name", "quote-customer-org-name",
+            "cust-row-org-type", "quote-customer-org-type",
+            "cust-row-org-contact", "quote-customer-org-contact",
             "cust-row-area", "quote-customer-area",
             "cust-row-email", "quote-customer-email",
             "svc-block", "svc-row-name", "quote-service-name",
@@ -184,6 +188,18 @@
         return SERVICE_NAMES[code] || "Pest Control Services";
     }
 
+    /* V4-PB: premises-type labels (mirror the backend ORG_TYPES domain). */
+    function orgTypeLabel(orgType) {
+        var labels = {
+            building: "Building",
+            society: "Housing Society",
+            school: "School / Educational Institution",
+            company: "Company / Office",
+            other: "Other Organization",
+        };
+        return labels[orgType] || String(orgType);
+    }
+
     function renderItems(items, area) {
         var tbody = els.quoteItems;
         if (!tbody) return;
@@ -224,9 +240,22 @@
 
         // Conditional customer-details rows — one row per field that actually
         // exists; missing fields render nothing (never undefined/null/empty
-        // labels). No society/building field exists in the data model, so that
-        // row simply cannot appear.
+        // labels). V4-PB: commercial bookings additionally show the
+        // organization / building / society details ahead of the person rows;
+        // residential bookings (the default) render exactly as before.
         var c = q.customer || {};
+        var orgPairs = [
+            ["custRowOrgName", "quoteCustomerOrgName", c.orgName],
+            ["custRowOrgType", "quoteCustomerOrgType", c.orgType ? orgTypeLabel(c.orgType) : ""],
+            ["custRowOrgContact", "quoteCustomerOrgContact", c.orgContactName],
+        ];
+        orgPairs.forEach(function (pair) {
+            var row = els[pair[0]];
+            var valEl = els[pair[1]];
+            var has = !!(pair[2] && String(pair[2]).length > 0);
+            if (row) row.hidden = !has;
+            if (has && valEl) valEl.textContent = String(pair[2]);
+        });
         var rowPairs = [
             ["custRowName", "quoteCustomerName", c.name],
             ["custRowArea", "quoteCustomerArea", c.locality],

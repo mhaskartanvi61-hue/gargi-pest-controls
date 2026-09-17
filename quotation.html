@@ -48,6 +48,11 @@
             <!-- 7: conditional customer-details block (rows hidden when the field is absent) -->
             <div class="q-cust">
                 <h3 class="q-cust__title">Customer Details</h3>
+                <!-- V4-PB: organization rows (commercial bookings only) render
+                     before the customer rows; both collapse when absent. -->
+                <div class="q-cust__row" id="cust-row-org-name" hidden><span class="q-cust__lbl">Organization:</span><span class="q-cust__val" id="quote-customer-org-name"></span></div>
+                <div class="q-cust__row" id="cust-row-org-type" hidden><span class="q-cust__lbl">Premises Type:</span><span class="q-cust__val" id="quote-customer-org-type"></span></div>
+                <div class="q-cust__row" id="cust-row-org-contact" hidden><span class="q-cust__lbl">Contact Person:</span><span class="q-cust__val" id="quote-customer-org-contact"></span></div>
                 <div class="q-cust__row" id="cust-row-name"><span class="q-cust__lbl">Customer Name:</span><span class="q-cust__val" id="quote-customer-name"></span></div>
                 <div class="q-cust__row" id="cust-row-area"><span class="q-cust__lbl">Area:</span><span class="q-cust__val" id="quote-customer-area"></span></div>
                 <div class="q-cust__row" id="cust-row-address"><span class="q-cust__lbl">Address:</span><span class="q-cust__val" id="quote-customer-address"></span></div>

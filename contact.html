@@ -105,14 +105,68 @@
 
                 <div class="form-card">
                     <h2>Request a Booking</h2>
-                    <p>Fill in the form below — complete service address details help us confirm availability for your location.</p>
+                    <p>Fill in the form below — choose your property type first, then complete service address details help us confirm availability for your location.</p>
 
                     <p class="form-success" id="form-success" role="status"></p>
                     <p class="form-error" id="form-error" role="alert"></p>
 
                     <form id="enquiry-form" novalidate>
                         <fieldset class="form-fieldset">
-                            <legend class="form-section-title">1. Customer details</legend>
+                            <legend class="form-section-title">1. Property type</legend>
+                            <small class="field-hint">Who is this service for? This helps us prepare the right quotation for you.</small>
+
+                            <div class="form-grid form-grid--mode">
+                                <div class="form-field form-field--mode">
+                                    <input type="radio" id="mode-residential" name="mode" value="residential" checked>
+                                    <label for="mode-residential">
+                                        <span class="mode-title">Home / Bungalow</span>
+                                        <span class="mode-desc">Independent houses, flats and residential premises.</span>
+                                    </label>
+                                </div>
+                                <div class="form-field form-field--mode">
+                                    <input type="radio" id="mode-commercial" name="mode" value="commercial">
+                                    <label for="mode-commercial">
+                                        <span class="mode-title">Building / Society / School / Company</span>
+                                        <span class="mode-desc">Societies, offices, schools, commercial and institutional premises.</span>
+                                    </label>
+                                </div>
+                            </div>
+                            <p class="field-error" id="mode-error"></p>
+                        </fieldset>
+
+                        <fieldset class="form-fieldset" id="org-fieldset" hidden>
+                            <legend class="form-section-title">2. Organization details</legend>
+                            <small class="field-hint">Tell us about the premises so we can address the quotation correctly.</small>
+
+                            <div class="form-grid">
+                                <div class="form-field">
+                                    <label for="orgType">Premises Type <span aria-hidden="true">*</span></label>
+                                    <select id="orgType" name="orgType">
+                                        <option value="">Select premises type…</option>
+                                        <option value="building">Building</option>
+                                        <option value="society">Housing Society</option>
+                                        <option value="school">School / Educational Institution</option>
+                                        <option value="company">Company / Office</option>
+                                        <option value="other">Other Organization</option>
+                                    </select>
+                                    <p class="field-error" id="orgType-error"></p>
+                                </div>
+                                <div class="form-field">
+                                    <label for="orgName">Organization / Building / Society Name <span aria-hidden="true">*</span></label>
+                                    <input type="text" id="orgName" name="orgName" autocomplete="organization">
+                                    <p class="field-error" id="orgName-error"></p>
+                                </div>
+                                <div class="form-field form-field--full">
+                                    <label for="orgContactName">Contact Person</label>
+                                    <input type="text" id="orgContactName" name="orgContactName" autocomplete="name">
+                                    <small class="field-hint">Optional — leave blank if the person named above is the contact.</small>
+                                    <p class="field-error" id="orgContactName-error"></p>
+                                </div>
+                            </div>
+                        </fieldset>
+
+                        <fieldset class="form-fieldset">
+                            <legend class="form-section-title">3. Customer details</legend>
 
                             <div class="form-grid">
                                 <div class="form-field">
@@ -150,7 +204,7 @@
                         </fieldset>
 
                         <fieldset class="form-fieldset">
-                            <legend class="form-section-title">2. Service address</legend>
+                            <legend class="form-section-title">4. Service address</legend>
                             <small class="field-hint field-hint--emphasis">Enter your complete service address so we can determine service availability.</small>
 
                             <div class="form-grid">
@@ -179,7 +233,7 @@
                         </fieldset>
 
                         <fieldset class="form-fieldset">
-                            <legend class="form-section-title">3. Preferred schedule</legend>
+                            <legend class="form-section-title">5. Preferred schedule</legend>
                             <small class="field-hint">These are preferences only — the final appointment will be arranged by the team once online booking is connected.</small>
 
                             <div class="form-grid">
@@ -204,7 +258,7 @@
                         </fieldset>
 
                         <fieldset class="form-fieldset">
-                            <legend class="form-section-title">4. Pest problem details</legend>
+                            <legend class="form-section-title">6. Pest problem details</legend>
 
                             <div class="form-grid">
                                 <div class="form-field form-field--full">
