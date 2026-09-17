@@ -166,6 +166,20 @@ function createAdminBookingService({ query, notifications = defaultEnqueueNotifi
                 [id]
             );
             booking.notifications = notifResult.rows || [];
+
+            // V4-P2: attach quotations linked to this booking (safe fields
+            // only — totals and status, no internal notes here).
+            const quotResult = await query(
+                `
+                SELECT id, quotation_number, status, issue_date, valid_until,
+                       total_paise, currency, created_at
+                FROM quotations
+                WHERE booking_id = $1
+                ORDER BY created_at DESC, id DESC
+                `,
+                [id]
+            );
+            booking.quotations = quotResult.rows || [];
         }
         return booking;
     }

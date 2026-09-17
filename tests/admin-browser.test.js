@@ -54,6 +54,75 @@ const STUB_SOURCE = `
         try { sessionStorage.setItem("gpc_test_calls", JSON.stringify(calls.slice(-300))); } catch (e) {}
     }
     var BOOKINGS = [];
+    var QUOTATIONS = [
+        {
+            id: 1,
+            quotation_number: "GPC-Q-000001",
+            booking_id: 1,
+            status: "draft",
+            issue_date: "2026-09-13",
+            valid_until: "2026-10-13",
+            subtotal_paise: 170000,
+            discount_paise: 0,
+            tax_paise: 0,
+            total_paise: 170000,
+            currency: "INR",
+            customer_notes: null,
+            terms_conditions: "Payment due before service date.",
+            internal_notes: "Internal: prefer morning visits.",
+            created_at: "2026-09-12T10:00:00.000Z",
+            updated_at: "2026-09-12T10:00:00.000Z",
+            items: [
+                { id: 1, quotation_id: 1, description: "Cockroach treatment — 2 BHK <img src=x onerror=alert(2)>", quantity: 1, unit_price_paise: 150000, line_total_paise: 150000, sort_order: 0, created_at: "2026-09-12T10:00:00.000Z" },
+                { id: 2, quotation_id: 1, description: "Travel charge", quantity: 1, unit_price_paise: 20000, line_total_paise: 20000, sort_order: 1, created_at: "2026-09-12T10:00:00.000Z" }
+            ],
+            booking: { id: 1, name: "Test Customer 1", phone: "9876510001", email: "customer1@example.com", service: "cockroach", address: "Flat 1, Test Residency, Test Lane", locality: "Test Area", city: "Thane", pincode: "400607" }
+        },
+        {
+            id: 2,
+            quotation_number: "GPC-Q-000002",
+            booking_id: 2,
+            status: "sent",
+            issue_date: "2026-09-12",
+            valid_until: "2026-10-12",
+            subtotal_paise: 100000,
+            discount_paise: 10000,
+            tax_paise: 0,
+            total_paise: 90000,
+            currency: "INR",
+            customer_notes: null,
+            terms_conditions: null,
+            internal_notes: null,
+            created_at: "2026-09-11T10:00:00.000Z",
+            updated_at: "2026-09-12T09:00:00.000Z",
+            items: [
+                { id: 3, quotation_id: 2, description: "Termite pre-construction treatment", quantity: 1, unit_price_paise: 100000, line_total_paise: 100000, sort_order: 0, created_at: "2026-09-11T10:00:00.000Z" }
+            ],
+            booking: { id: 2, name: "Test Customer 2", phone: "9876510002", email: "customer2@example.com", service: "termite", address: "Flat 2, Test Residency, Test Lane", locality: "Test Area", city: "Thane", pincode: "400607" }
+        },
+        {
+            id: 3,
+            quotation_number: "GPC-Q-000003",
+            booking_id: 3,
+            status: "accepted",
+            issue_date: "2026-09-10",
+            valid_until: "2026-10-10",
+            subtotal_paise: 50000,
+            discount_paise: 0,
+            tax_paise: 0,
+            total_paise: 50000,
+            currency: "INR",
+            customer_notes: null,
+            terms_conditions: null,
+            internal_notes: null,
+            created_at: "2026-09-10T10:00:00.000Z",
+            updated_at: "2026-09-11T10:00:00.000Z",
+            items: [
+                { id: 4, quotation_id: 3, description: "General pest control visit", quantity: 1, unit_price_paise: 50000, line_total_paise: 50000, sort_order: 0, created_at: "2026-09-10T10:00:00.000Z" }
+            ],
+            booking: { id: 3, name: "Test Customer 3", phone: "9876510003", email: "customer3@example.com", service: "general", address: "Flat 3, Test Residency, Test Lane", locality: "Test Area", city: "Thane", pincode: "400607" }
+        }
+    ];
     for (var i = 1; i <= 25; i++) {
         BOOKINGS.push({
             id: i,
@@ -94,14 +163,18 @@ const STUB_SOURCE = `
                 created_at: "2026-09-11T08:00:00.000Z",
                 updated_at: "2026-09-11T08:00:00.000Z",
                 paid_at: "2026-09-11T08:05:00.000Z"
-            } : null
+            } : null,
+            // V4-P2: safe quotation mini list (booking 1 has one seeded draft).
+            quotations: i === 1 ? [{ id: 1, quotation_number: "GPC-Q-000001", status: "draft", issue_date: "2026-09-13", valid_until: "2026-10-13", total_paise: 170000, currency: "INR", created_at: "2026-09-12T10:00:00.000Z" }] : []
         });
     }
     window.__GPC_TEST__ = {
         calls: calls,
         setMode: function (m) { mode = m; try { sessionStorage.setItem("gpc_test_mode", m); } catch (e) {} },
         getMode: function () { return mode; },
-        bookings: BOOKINGS
+        bookings: BOOKINGS,
+        quotations: QUOTATIONS,
+        quoteSeq: 3
     };
     window.fetch = function (url, opts) {
         opts = opts || {};
@@ -161,6 +234,104 @@ const STUB_SOURCE = `
             var filtered = status ? window.__GPC_TEST__.bookings.filter(function (x) { return x.status === status; }) : window.__GPC_TEST__.bookings.slice();
             var page = filtered.slice(offset, offset + limit);
             return respond(200, { success: true, bookings: page, total: filtered.length, limit: limit, offset: offset });
+        }
+
+        /* ================= V4-P2 quotation API stubs ================= */
+        if (/\\/api\\/admin\\/quotations\\/\\d+\\/status$/.test(path)) {
+            if (mode === "status409") return respond(409, { success: false, error: { code: "INVALID_STATUS_TRANSITION", message: "Cannot change quotation status" } });
+            var qs2 = JSON.parse(opts.body).status;
+            var qid2 = Number(path.match(/\\/api\\/admin\\/quotations\\/(\\d+)\\/status$/)[1]);
+            var qq2 = window.__GPC_TEST__.quotations.filter(function (x) { return x.id === qid2; })[0];
+            if (!qq2) return respond(404, { success: false, error: { code: "NOT_FOUND", message: "Quotation not found" } });
+            qq2.status = qs2;
+            return respond(200, { success: true, message: "Quotation status updated", quotation: qq2 });
+        }
+
+        if (/\\/api\\/admin\\/quotations\\/\\d+$/.test(path)) {
+            if (mode === "quote409") return respond(409, { success: false, error: { code: "QUOTATION_NOT_EDITABLE", message: "Only draft quotations can be edited" } });
+            if (mode === "quote404") return respond(404, { success: false, error: { code: "NOT_FOUND", message: "Quotation not found" } });
+            var qid = Number(path.match(/\\/api\\/admin\\/quotations\\/(\\d+)$/)[1]);
+            var qq = window.__GPC_TEST__.quotations.filter(function (x) { return x.id === qid; })[0] || null;
+            if (!qq) return respond(404, { success: false, error: { code: "NOT_FOUND", message: "Quotation not found" } });
+            if (opts.method === "PATCH") {
+                if (qq.status !== "draft") return respond(409, { success: false, error: { code: "QUOTATION_NOT_EDITABLE", message: "Only draft quotations can be edited" } });
+                var qb = JSON.parse(opts.body || "{}");
+                if (qb.items) {
+                    qq.items = qb.items.map(function (it, idx) {
+                        return { id: idx + 1, quotation_id: qq.id, description: it.description, quantity: it.quantity, unit_price_paise: it.unitPricePaise, line_total_paise: it.quantity * it.unitPricePaise, sort_order: idx, created_at: "2026-09-12T10:00:00.000Z" };
+                    });
+                    var sub = 0;
+                    qq.items.forEach(function (it) { sub += it.line_total_paise; });
+                    qq.subtotal_paise = sub;
+                    qq.discount_paise = qb.discountPaise !== undefined ? qb.discountPaise : qq.discount_paise;
+                    qq.tax_paise = 0;
+                    qq.total_paise = Math.max(0, qq.subtotal_paise - qq.discount_paise + qq.tax_paise);
+                } else if (qb.discountPaise !== undefined) {
+                    qq.discount_paise = qb.discountPaise;
+                    qq.total_paise = Math.max(0, qq.subtotal_paise - qq.discount_paise + qq.tax_paise);
+                }
+                if (qb.validUntil) qq.valid_until = qb.validUntil;
+                if (qb.customerNotes !== undefined) qq.customer_notes = qb.customerNotes;
+                if (qb.termsConditions !== undefined) qq.terms_conditions = qb.termsConditions;
+                if (qb.internalNotes !== undefined) qq.internal_notes = qb.internalNotes;
+                return respond(200, { success: true, message: "Quotation updated", quotation: qq });
+            }
+            return respond(200, { success: true, quotation: qq });
+        }
+
+        if (/\\/api\\/admin\\/quotations/.test(path)) {
+            if (mode === "quote404") return respond(404, { success: false, error: { code: "NOT_FOUND", message: "Quotation not found" } });
+            var qq3 = path.split("?")[1] || "";
+            var qparams = {};
+            qq3.split("&").forEach(function (kv) { if (!kv) return; var p = kv.split("="); qparams[decodeURIComponent(p[0])] = decodeURIComponent(p[1] || ""); });
+            var qlimit = parseInt(qparams.limit || "20", 10);
+            var qoffset = parseInt(qparams.offset || "0", 10);
+            var qstatus = qparams.status || "";
+            if (opts.method === "POST") {
+                // Create a draft with a server-style calculated number.
+                var pb = JSON.parse(opts.body || "{}");
+                window.__GPC_TEST__.quoteSeq += 1;
+                var number = "GPC-Q-" + String(window.__GPC_TEST__.quoteSeq).padStart(6, "0");
+                var items = (pb.items || []).map(function (it, idx) {
+                    return { id: idx + 1, quotation_id: window.__GPC_TEST__.quoteSeq, description: it.description, quantity: it.quantity, unit_price_paise: it.unitPricePaise, line_total_paise: it.quantity * it.unitPricePaise, sort_order: idx, created_at: "2026-09-12T10:00:00.000Z" };
+                });
+                var subtotal = 0;
+                items.forEach(function (it) { subtotal += it.line_total_paise; });
+                var discount = pb.discountPaise || 0;
+                var nq = {
+                    id: window.__GPC_TEST__.quoteSeq,
+                    quotation_number: number,
+                    booking_id: pb.bookingId,
+                    status: "draft",
+                    issue_date: pb.issueDate || "2026-09-13",
+                    valid_until: pb.validUntil || "2026-10-13",
+                    subtotal_paise: subtotal,
+                    discount_paise: discount,
+                    tax_paise: 0,
+                    total_paise: Math.max(0, subtotal - discount),
+                    currency: "INR",
+                    customer_notes: pb.customerNotes || null,
+                    terms_conditions: pb.termsConditions || null,
+                    internal_notes: pb.internalNotes || null,
+                    created_at: "2026-09-13T10:00:00.000Z",
+                    updated_at: "2026-09-13T10:00:00.000Z",
+                    items: items,
+                    booking: { id: pb.bookingId, name: "Test Customer 1", phone: "9876510001", email: "customer1@example.com", service: "cockroach", address: "Flat 1, Test Residency, Test Lane", locality: "Test Area", city: "Thane", pincode: "400607" }
+                };
+                window.__GPC_TEST__.quotations.unshift(nq);
+                // The booking detail stub exposes a safe mini list too.
+                var bk = window.__GPC_TEST__.bookings.filter(function (x) { return x.id === pb.bookingId; })[0];
+                if (bk) {
+                    bk.quotations = bk.quotations || [];
+                    bk.quotations.unshift({ id: nq.id, quotation_number: nq.quotation_number, status: nq.status, issue_date: nq.issue_date, valid_until: nq.valid_until, total_paise: nq.total_paise, currency: nq.currency, created_at: nq.created_at });
+                }
+                return respond(201, { success: true, message: "Quotation created", quotation: nq });
+            }
+            var qfiltered = qstatus ? window.__GPC_TEST__.quotations.filter(function (x) { return x.status === qstatus; }) : window.__GPC_TEST__.quotations.slice();
+            var qpage = qfiltered.slice(qoffset, qoffset + qlimit).map(function (x) {
+                return Object.assign({}, x, { customer_name: "Test Customer " + x.booking_id });
+            });
+            return respond(200, { success: true, quotations: qpage, total: qfiltered.length, limit: qlimit, offset: qoffset });
         }
 
         return respond(404, { success: false, error: { code: "NOT_FOUND", message: "Not found" } });
@@ -546,6 +717,206 @@ async function main() {
             (await evaluate("document.getElementById('detail-modal').hidden")) === true &&
             /admin-btn--small/.test(await evaluate("document.activeElement.className")),
             "active=" + (await evaluate("document.activeElement.className")));
+
+        /* ================= V4-P2 QUOTATIONS ================= */
+        console.log("== Quotation management (V4-P2) ==");
+        await goto(BASE + "/admin/quotations.html");
+        await setMode("ok");
+        await waitFor("document.querySelectorAll('#quotations-body tr').length > 0", 5000);
+
+        test("quotations: list loads with rows and safe number column",
+            (await evaluate("document.querySelectorAll('#quotations-body tr').length")) === 3 &&
+            /GPC-Q-000001/.test(await evaluate("document.getElementById('quotations-body').textContent")),
+            "rows=" + (await evaluate("document.querySelectorAll('#quotations-body tr').length")));
+
+        test("quotations: status badges carry text labels (not color-only)",
+            /Draft/.test(await evaluate("document.getElementById('quotations-body').textContent")) &&
+            (await evaluate("document.querySelectorAll('#quotations-body .status-badge').length")) === 3);
+
+        // Status filter requests the right query.
+        await clearCalls();
+        await evaluate("var s=document.getElementById('quotation-status-filter'); s.value='draft'; s.dispatchEvent(new Event('change'));");
+        await waitFor("document.querySelectorAll('#quotations-body tr').length === 1", 5000);
+        const qFilterCalls = (await calls()).filter((c) => c.path.indexOf("/api/admin/quotations?") === 0);
+        test("quotations: status filter requests status=draft and resets to page 1",
+            qFilterCalls.length > 0 && /status=draft(&|$)/.test(qFilterCalls[qFilterCalls.length - 1].path),
+            "path=" + (qFilterCalls[qFilterCalls.length - 1] || {}).path);
+        await evaluate("var s=document.getElementById('quotation-status-filter'); s.value=''; s.dispatchEvent(new Event('change'));");
+        await waitFor("document.querySelectorAll('#quotations-body tr').length === 3", 5000);
+
+        // XSS-safety: hostile item description rendered as inert text.
+        await evaluate("document.querySelector('#quotations-body .admin-btn--small').click()");
+        await waitFor("!document.getElementById('quotation-modal').hidden", 5000);
+        const qxss = JSON.parse(await evaluate(
+            "(function(){var body=document.getElementById('quotation-body');" +
+            "return JSON.stringify({scriptTags:body.querySelectorAll('script').length,imgTags:body.querySelectorAll('img').length," +
+            "raw:body.textContent.indexOf('<img src=x onerror=alert(2)>')!==-1});})()"
+        ));
+        test("quotations: hostile line-item description rendered as inert text (XSS-safe)",
+            qxss.scriptTags === 0 && qxss.imgTags === 0 && qxss.raw === true, JSON.stringify(qxss));
+
+        const qDetailText = await evaluate("document.getElementById('quotation-body').textContent");
+        test("quotations: detail shows server data — number, lifecycle, totals, booking info",
+            /GPC-Q-000001/.test(qDetailText) &&
+            /Lifecycle/.test(qDetailText) &&
+            /₹ 1700\.00/.test(qDetailText) && // 170000 paise via toFixed — no thousands separator
+            !/₹ 1,700\.00/.test(qDetailText) &&
+            /Test Customer 1/.test(qDetailText) &&
+            /Flat 1, Test Residency/.test(qDetailText), qDetailText.slice(0, 200));
+
+        test("quotations: internal notes visible to admin but marked internal",
+            /Internal notes/.test(await evaluate("document.getElementById('quotation-body').textContent")));
+
+        test("quotations: draft editor present for draft quotation",
+            (await evaluate("document.getElementById('edit-save')")) !== null);
+
+        // Draft editing: add a line item, change discount, save → PATCH items+discount.
+        await clearCalls();
+        await evaluate(
+            "(function(){" +
+            "document.querySelector('#edit-items .admin-quote-item-row .quote-item-description').value='Cockroach treatment — 2 BHK revised';" +
+            "document.querySelector('#edit-items .admin-quote-item-row .quote-item-quantity').value='2';" +
+            "document.querySelector('#edit-items .admin-quote-item-row .quote-item-price').value='750';" +
+            "document.getElementById('edit-discount').value='100';" +
+            "document.getElementById('edit-save').click();})()"
+        );
+        await waitFor("document.getElementById('quotation-success').textContent.indexOf('saved') !== -1", 5000);
+        const qPatchCalls = (await calls()).filter((c) => /\/api\/admin\/quotations\/\d+$/.test(c.path) && c.method === "PATCH");
+        const qPatchBody = qPatchCalls.length ? qPatchCalls[qPatchCalls.length - 1].body : "";
+        test("quotations: draft save PATCHes items (paise) + discount to /:id",
+            qPatchCalls.length > 0 && /"unitPricePaise":75000/.test(qPatchBody) && /"discountPaise":10000/.test(qPatchBody) &&
+            !/"status"/.test(qPatchBody),
+            "calls=" + qPatchCalls.length + " body=" + String(qPatchBody).slice(0, 140));
+
+        const afterSaveText = await evaluate("document.getElementById('quotation-body').textContent");
+        test("quotations: server-recalculated totals render after save",
+            /₹ 1600\.00/.test(afterSaveText), afterSaveText.slice(0, 200));
+
+        // Draft → sent via transition-aware select.
+        await clearCalls();
+        await evaluate("document.getElementById('quotation-status-select').value='sent';document.getElementById('quotation-status-update').click()");
+        await waitFor("document.getElementById('quotation-success').textContent.indexOf('Sent') !== -1", 5000);
+        const qStatusCalls = (await calls()).filter((c) => /\/status$/.test(c.path));
+        test("quotations: status update PATCHes {status} only",
+            qStatusCalls.length > 0 && /"status":"sent"/.test(qStatusCalls[qStatusCalls.length - 1].body),
+            "calls=" + qStatusCalls.length);
+
+        // After sent, only accepted/rejected/expired/cancelled offered; editor gone.
+        test("quotations: sent quotation hides the draft editor and offers valid transitions only",
+            (await evaluate("document.getElementById('edit-save')")) === null &&
+            (await evaluate("Array.prototype.slice.call(document.querySelectorAll('#quotation-status-select option')).map(function(o){return o.value;}).join(',')")) === "accepted,rejected,expired,cancelled");
+
+        // Rejected transition for the second quotation (sent → rejected).
+        await evaluate("document.getElementById('quotation-close').click()");
+        await evaluate("document.querySelectorAll('#quotations-body .admin-btn--small')[1].click()");
+        await waitFor("!document.getElementById('quotation-modal').hidden", 5000);
+        test("quotations: sent quotation shows no draft editor",
+            (await evaluate("document.getElementById('edit-save')")) === null);
+
+        // Accepted quotation is terminal: no select, safe message.
+        await evaluate("document.getElementById('quotation-close').click()");
+        await evaluate("document.querySelectorAll('#quotations-body .admin-btn--small')[2].click()");
+        await waitFor("!document.getElementById('quotation-modal').hidden", 5000);
+        test("quotations: accepted quotation is terminal (no select, safe message, payment tracked separately)",
+            (await evaluate("document.getElementById('quotation-status-select')")) === null &&
+            /no further status changes/.test(await evaluate("document.getElementById('quotation-body').textContent")) &&
+            /Payment is tracked separately/.test(await evaluate("document.getElementById('quotation-body').textContent")));
+
+        // Print view builds an isolated document (no page DOM contamination).
+        // V4 print simplification: number, Start/Valid dates, title, customer
+        // details, subject, Grand Total, amount-in-words, thank-you, and NO
+        // Notes / T&C / "to be configured" placeholders.
+        await evaluate("document.getElementById('quotation-print').click()");
+        await new Promise((r) => setTimeout(r, 400));
+        const printOk = JSON.parse(await evaluate(
+            "(function(){var f=document.getElementById('print-frame');" +
+            "var d=f.contentWindow.document;" +
+            "var t=d.body.textContent;" +
+            "return JSON.stringify({hasNumber:t.indexOf('GPC-Q-000003')!==-1," +
+            "noInternal:t.indexOf('Internal:')===-1," +
+            "hasTitle:t.indexOf('QUOTATION')!==-1," +
+            "hasStartDate:t.indexOf('Quotation Start Date:')!==-1," +
+            "hasValidUntil:t.indexOf('Quotation Valid Until:')!==-1," +
+            "hasCust:t.indexOf('Customer Details')!==-1," +
+            "hasSubject:t.indexOf('Subject:')!==-1," +
+            "hasServicesCol:t.indexOf('No. of Services')!==-1," +
+            "hasTotal:t.indexOf('Grand Total')!==-1," +
+            "hasWords:t.indexOf('Amount in Words')!==-1," +
+            "hasThanks:t.indexOf('Thank you for choosing')!==-1," +
+            "hasSig:t.indexOf('Authorized Signature')!==-1," +
+            "noNotes:t.indexOf('Terms & Conditions')===-1 && t.indexOf('\\nNotes')===-1," +
+            "noPlaceholder:t.indexOf('to be configured')===-1});})()"
+        ));
+        test("quotations: simplified print document (number/dates/title/customer/subject/services-col/total/words/thanks/signature, no Notes/T&C/placeholders)",
+            printOk.hasNumber && printOk.noInternal && printOk.hasTitle && printOk.hasStartDate && printOk.hasValidUntil &&
+            printOk.hasCust && printOk.hasSubject && printOk.hasServicesCol && printOk.hasTotal && printOk.hasWords &&
+            printOk.hasThanks && printOk.hasSig && printOk.noNotes && printOk.noPlaceholder,
+            JSON.stringify(printOk));
+
+        await evaluate("document.getElementById('quotation-close').click()");
+
+        // Backend 409 surfaces safely. (Quotation 1 is already 'sent' after
+        // the earlier transition test, so 'accepted' passes the client-side
+        // transition map and reaches the stub, which force-returns 409.)
+        await setMode("status409");
+        await evaluate("document.querySelectorAll('#quotations-body .admin-btn--small')[0].click()");
+        await waitFor("!document.getElementById('quotation-modal').hidden", 5000);
+        await evaluate("document.getElementById('quotation-status-select').value='accepted';document.getElementById('quotation-status-update').click()");
+        const q409 = await waitFor("!document.getElementById('quotation-error').hidden", 5000);
+        const q409Text = await evaluate("document.getElementById('quotation-error').textContent");
+        test("quotations: backend 409 rejection shown safely",
+            q409 && /not allowed/.test(q409Text), q409Text);
+        await setMode("ok");
+        await evaluate("document.getElementById('quotation-close').click()");
+
+        /* ================= CREATE QUOTATION ================= */
+        console.log("== Create quotation (V4-P2) ==");
+        await clearCalls();
+        await evaluate("document.getElementById('create-open-btn').click()");
+        await waitFor("!document.getElementById('create-modal').hidden", 5000);
+
+        // Fill the create form: booking 4, one item, no discount. Input
+        // events are dispatched so the display-only preview recalculates.
+        await evaluate(
+            "(function(){" +
+            "document.getElementById('create-booking-id').value='4';" +
+            "var rows=document.querySelectorAll('#create-items .admin-quote-item-row');" +
+            "var d=rows[0].querySelector('.quote-item-description'); d.value='Rodent control — 3 BHK'; d.dispatchEvent(new Event('input'));" +
+            "var q=rows[0].querySelector('.quote-item-quantity'); q.value='1'; q.dispatchEvent(new Event('input'));" +
+            "var p=rows[0].querySelector('.quote-item-price'); p.value='1200.50'; p.dispatchEvent(new Event('input'));" +
+            "})()"
+        );
+        const preview = JSON.parse(await evaluate(
+            "JSON.stringify({subtotal:document.getElementById('create-subtotal').textContent,total:document.getElementById('create-total').textContent})"
+        ));
+        test("create: display-only total preview converts rupees to paise (1200.50 → 120050)",
+            preview.subtotal === "₹ 1200.50" && preview.total === "₹ 1200.50", JSON.stringify(preview));
+
+        await evaluate("document.getElementById('create-save').click()");
+        await waitFor("!document.getElementById('quotation-modal').hidden", 5000);
+        const qCreateCalls = (await calls()).filter((c) => c.path === "/api/admin/quotations" && c.method === "POST");
+        const createBody = qCreateCalls.length ? qCreateCalls[0].body : "";
+        test("create: POSTs integer paise line items (no client totals)",
+            qCreateCalls.length === 1 && /"unitPricePaise":120050/.test(createBody) &&
+            !/totalPaise|subtotalPaise/.test(createBody),
+            "body=" + String(createBody).slice(0, 200));
+
+        test("create: opens the new draft in the detail modal with server number",
+            /GPC-Q-000004/.test(await evaluate("document.getElementById('quotation-body').textContent")) &&
+            /₹ 1200\.50/.test(await evaluate("document.getElementById('quotation-body').textContent")));
+
+        await evaluate("document.getElementById('quotation-close').click()");
+
+        // Booking detail shows the linked quotations mini list (stub state is
+        // per-document, so this uses booking 1's seeded quotation).
+        await goto(BASE + "/admin/index.html");
+        await waitFor("document.querySelectorAll('#bookings-body tr').length > 0", 5000);
+        await evaluate("document.querySelector('#bookings-body .admin-btn--small').click()");
+        await waitFor("!document.getElementById('detail-modal').hidden", 5000);
+        const miniList = await evaluate("document.getElementById('detail-body').textContent");
+        test("bookings: detail shows linked quotations mini list (V4-P2)",
+            /Quotations/.test(miniList) && /GPC-Q-000001/.test(miniList), miniList.slice(-200));
+        await evaluate("document.getElementById('detail-close').click()");
 
         /* ================= LOGOUT ================= */
         console.log("== Logout ==");

@@ -77,7 +77,7 @@ describe("notification service — record lifecycle", () => {
         await new Promise((r) => setTimeout(r, 20));
     });
 
-    it("supports exactly the 8 approved event types (V4-P1 adds assigned/in_progress)", () => {
+    it("supports exactly the approved event types (V4-P1 lifecycle + V4-P2 quotations + V4-P4 invoices + V4-P5 reminders)", () => {
         expect(NOTIFICATION_TYPES.sort()).toEqual(
             [
                 "BOOKING_CANCELLED",
@@ -88,6 +88,16 @@ describe("notification service — record lifecycle", () => {
                 "BOOKING_IN_PROGRESS",
                 "PAYMENT_FAILED",
                 "PAYMENT_SUCCESS",
+                "QUOTE_ACCEPTED",
+                "QUOTE_EXPIRED",
+                "QUOTE_REJECTED",
+                "QUOTE_SENT",
+                "INVOICE_GENERATED",
+                "SERVICE_UPCOMING",
+                "SERVICE_DUE",
+                "SERVICE_OVERDUE",
+                "PLAN_EXPIRING",
+                "PLAN_RENEWAL",
             ].sort()
         );
     });

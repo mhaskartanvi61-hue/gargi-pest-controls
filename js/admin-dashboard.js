@@ -285,6 +285,10 @@
             BOOKING_CANCELLED: "Booking cancelled",
             PAYMENT_SUCCESS: "Payment success",
             PAYMENT_FAILED: "Payment failed",
+            QUOTE_SENT: "Quotation sent",
+            QUOTE_ACCEPTED: "Quotation accepted",
+            QUOTE_REJECTED: "Quotation declined",
+            QUOTE_EXPIRED: "Quotation expired",
         };
         return labels[t] || (t ? String(t) : "Unknown");
     }
@@ -309,6 +313,28 @@
                 (n.channel ? " (" + n.channel + ")" : "") +
                 " — " +
                 (G.formatDateTime(n.created_at) || "—");
+            wrap.appendChild(li);
+        });
+        return wrap;
+    }
+
+    /* V4-P2: quotations linked to the booking (list view, safe fields). */
+    function quotationsNode(list) {
+        if (!list || list.length === 0) {
+            return G.textEl("span", "", "No quotations yet");
+        }
+        var wrap = document.createElement("ul");
+        wrap.className = "admin-quotations-mini";
+        list.forEach(function (q) {
+            var li = document.createElement("li");
+            li.textContent =
+                (q.quotation_number || "Quotation #" + q.id) +
+                " — " +
+                quotationStatusLabel(q.status) +
+                " — ₹ " +
+                formatPaise(q.total_paise) +
+                " — " +
+                (G.formatDate(q.issue_date) || "—");
             wrap.appendChild(li);
         });
         return wrap;
@@ -361,6 +387,9 @@
 
         // V4-P1: notification trail (protected API data, safe fields only).
         dl.appendChild(detailRow("Notifications", notificationsNode(b.notifications)));
+
+        // V4-P2: quotations linked to this booking (safe fields only).
+        dl.appendChild(detailRow("Quotations", quotationsNode(b.quotations)));
 
         body.appendChild(dl);
 
@@ -586,6 +615,19 @@
             failed: "Failed",
             cancelled: "Cancelled",
             refunded: "Refunded",
+        };
+        return labels[status] || (status ? String(status) : "—");
+    }
+
+    /* V4-P2 quotation status labels (mirror the backend lifecycle). */
+    function quotationStatusLabel(status) {
+        var labels = {
+            draft: "Draft",
+            sent: "Sent",
+            accepted: "Accepted",
+            rejected: "Rejected",
+            expired: "Expired",
+            cancelled: "Cancelled",
         };
         return labels[status] || (status ? String(status) : "—");
     }

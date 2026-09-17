@@ -27,6 +27,13 @@ const { env } = require("../config/env");
 // V4-P1: BOOKING_ASSIGNED / BOOKING_IN_PROGRESS record the extended
 // lifecycle through the SAME architecture (migration 010 widens the
 // notifications.type CHECK). No second notification system.
+// V4-P2: QUOTE_SENT / QUOTE_ACCEPTED / QUOTE_REJECTED / QUOTE_EXPIRED record
+// quotation events through the SAME architecture (migration 011 widens the
+// notifications.type CHECK further). Still no second notification system.
+// V4-P4: INVOICE_GENERATED joins the same list (migration 013 widening).
+// V4-P5: SERVICE_UPCOMING / SERVICE_DUE / SERVICE_OVERDUE / PLAN_EXPIRING /
+// PLAN_RENEWAL join the same list (migration 014 widening). Reminder
+// generation itself is idempotent via the service_reminders ledger.
 const NOTIFICATION_TYPES = [
     "BOOKING_CREATED",
     "BOOKING_CONFIRMED",
@@ -36,6 +43,16 @@ const NOTIFICATION_TYPES = [
     "BOOKING_CANCELLED",
     "PAYMENT_SUCCESS",
     "PAYMENT_FAILED",
+    "QUOTE_SENT",
+    "QUOTE_ACCEPTED",
+    "QUOTE_REJECTED",
+    "QUOTE_EXPIRED",
+    "INVOICE_GENERATED",
+    "SERVICE_UPCOMING",
+    "SERVICE_DUE",
+    "SERVICE_OVERDUE",
+    "PLAN_EXPIRING",
+    "PLAN_RENEWAL",
 ];
 
 const INSERT_SQL = `
@@ -106,6 +123,10 @@ function subjectFor(type) {
         BOOKING_CANCELLED: "Booking cancelled",
         PAYMENT_SUCCESS: "Payment successful",
         PAYMENT_FAILED: "Payment failed",
+        QUOTE_SENT: "Quotation sent",
+        QUOTE_ACCEPTED: "Quotation accepted",
+        QUOTE_REJECTED: "Quotation declined",
+        QUOTE_EXPIRED: "Quotation expired",
     };
     return map[type] || "Gargi Pest Controls update";
 }
@@ -121,6 +142,10 @@ function textFor(type, bookingId) {
         BOOKING_CANCELLED: `Gargi Pest Controls: your booking${id} has been cancelled.`,
         PAYMENT_SUCCESS: `Gargi Pest Controls: payment received for booking${id}.`,
         PAYMENT_FAILED: `Gargi Pest Controls: payment failed for booking${id}. Please try again.`,
+        QUOTE_SENT: `Gargi Pest Controls: a quotation for booking${id} has been sent to you.`,
+        QUOTE_ACCEPTED: `Gargi Pest Controls: the quotation for booking${id} has been accepted.`,
+        QUOTE_REJECTED: `Gargi Pest Controls: the quotation for booking${id} was declined.`,
+        QUOTE_EXPIRED: `Gargi Pest Controls: the quotation for booking${id} has expired.`,
     };
     return map[type] || "Gargi Pest Controls update.";
 }

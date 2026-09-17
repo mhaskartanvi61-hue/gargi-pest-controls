@@ -349,6 +349,411 @@ for (const f of ["js/admin.js", "js/admin-login.js", "js/admin-dashboard.js"]) {
     });
 }
 
+/* ============================================================================
+   V4-P2 quotation management — static checks
+   ========================================================================== */
+const quotationsHtml = read("admin/quotations.html");
+const quotationsJs = read("js/admin-quotations.js");
+
+console.log("== V4-P2: quotation page ==");
+test("admin/quotations.html exists and is noindex", () => {
+    if (!quotationsHtml.includes('name="robots" content="noindex, nofollow"')) throw new Error("missing noindex");
+});
+test("quotations page: loads config.js + admin.js + admin-quotations.js", () => {
+    for (const s of ['src="../js/config.js"', 'src="../js/admin.js"', 'src="../js/admin-quotations.js"']) {
+        if (!quotationsHtml.includes(s)) throw new Error("missing " + s);
+    }
+});
+test("quotations page: required controls exist with labels", () => {
+    const required = [
+        'id="quotation-status-filter"',
+        'id="quotations-body"',
+        'id="create-open-btn"',
+        'id="create-booking-id"',
+        'id="create-issue-date"',
+        'id="create-valid-until"',
+        'id="create-discount"',
+        'id="create-items"',
+        'id="create-add-item"',
+        'id="create-save"',
+        'id="quotation-body"',
+        'id="print-frame"',
+    ];
+    for (const id of required) {
+        if (!quotationsHtml.includes(id)) throw new Error("missing " + id);
+    }
+    if (!quotationsHtml.includes('for="create-booking-id"')) throw new Error("booking id label missing");
+    if (!quotationsHtml.includes('for="quotation-status-filter"')) throw new Error("status filter label missing");
+});
+test("quotations page: admin nav links bookings + quotations", () => {
+    const nav = quotationsHtml.match(/<nav[^>]*admin-nav[\s\S]*?<\/nav>/);
+    if (!nav) throw new Error("admin nav missing");
+    if (!nav[0].includes('href="index.html"')) throw new Error("bookings link missing");
+    if (!nav[0].includes('href="quotations.html"')) throw new Error("quotations link missing");
+});
+
+test("quotations JS: uses only the protected V4-P2 API paths", () => {
+    for (const path of [
+        "/api/admin/quotations",
+        '"/api/admin/quotations/"',
+        "/status",
+    ]) {
+        if (!quotationsJs.includes(path)) throw new Error("missing API path " + path);
+    }
+    if (/\/api\/public|\/api\/quotation(?!s)/.test(quotationsJs)) throw new Error("unexpected public quotation endpoint");
+});
+test("quotations JS: no unsafe innerHTML for dynamic content", () => {
+    if (/innerHTML\s*=/.test(quotationsJs)) throw new Error("innerHTML assignment found in quotations JS");
+});
+test("quotations JS: document.write only into the isolated print iframe", () => {
+    // doc.write is allowed ONLY on the print iframe's document (not the page).
+    const writes = quotationsJs.match(/doc\.open\(\)/g) || [];
+    if (writes.length !== 1) throw new Error("print iframe doc.open expected exactly once");
+    if (!quotationsJs.includes("doc.write(buildPrintDocument(q))")) throw new Error("print content not built through escapeHtml-backed builder");
+});
+test("quotations JS: print view escapes all dynamic values", () => {
+    if (!quotationsJs.includes("function escapeHtml")) throw new Error("escapeHtml missing");
+    if (!quotationsJs.includes("escapeHtml(item.description)")) throw new Error("item description not escaped");
+    // Customer rows are built from raw booking fields (bk.name / bk.locality /
+    // bk.phone / bk.address) and every value passes through escapeHtml.
+    if (!quotationsJs.includes("escapeHtml(pair[1])")) throw new Error("customer row values not escaped");
+    for (const field of ["bk.name", "bk.locality", "bk.address", "bk.phone"]) {
+        if (!quotationsJs.includes(field)) throw new Error("booking field missing from customer rows: " + field);
+    }
+});
+test("quotations JS: simplified print document (dates/subject/conditional rows, no Notes/T&C)", () => {
+    if (!quotationsJs.includes("Quotation Start Date:")) throw new Error("start date missing from print doc");
+    if (!quotationsJs.includes("Quotation Valid Until:")) throw new Error("valid-until missing from print doc");
+    if (!quotationsJs.includes("Customer Details")) throw new Error("customer details block missing from print doc");
+    if (!quotationsJs.includes("No. of Services")) throw new Error("number-of-services column missing from print doc");
+    // Service Details summary mirrors the customer page.
+    if (!quotationsJs.includes("Service Details")) throw new Error("service details block missing from print doc");
+    if (!quotationsJs.includes('"Service Name"')) throw new Error("service name row missing from print doc");
+    // Short intro line (§15).
+    if (quotationsJs.includes("requested pest-control services")) throw new Error("long intro in print doc");
+    if (!quotationsJs.includes("Please find below the quotation for the requested services.")) throw new Error("short intro missing from print doc");
+    // Notes / Terms & Conditions are deliberately not rendered; internal
+    // notes never were.
+    if (quotationsJs.includes("escapeHtml(q.terms_conditions)")) throw new Error("T&C still rendered in print doc");
+    if (quotationsJs.includes("escapeHtml(q.customer_notes)")) throw new Error("customer notes still rendered in print doc");
+    if (quotationsJs.includes("escapeHtml(q.internal_notes)")) throw new Error("internal notes rendered in print doc");
+});
+test("official logo integrated in admin pages + print documents", () => {
+    // Admin dashboards + login page carry the official logo with alt text.
+    for (const f of ["admin/login.html", "admin/index.html", "admin/quotations.html", "admin/invoices.html", "admin/plans.html"]) {
+        const html = read(f);
+        const tag = html.match(/<img[^>]*gargilogo\.jpeg[^>]*>/) || [];
+        if (!tag.length) throw new Error(f + " official logo missing");
+        if (!tag[0].includes('alt="Gargi Pest Controls"')) throw new Error(f + " logo alt text missing");
+    }
+    // Print documents render inside srcdoc iframes based at /admin/, so the
+    // asset path must climb one level.
+    if (!quotationsJs.includes("../images/logo/gargilogo.jpeg")) throw new Error("quotation print letterhead logo missing");
+    if (!read("js/admin-invoices.js").includes("../images/logo/gargilogo.jpeg")) throw new Error("invoice print letterhead logo missing");
+    // The customer quotation letterhead keeps the printed logo too.
+    if (!read("quotation.html").includes("q-letterhead__logo")) throw new Error("quotation letterhead logo missing");
+});
+test("quotations JS: business identity values are configuration-driven (nothing invented)", () => {
+    if (!quotationsJs.includes("GPC_QUOTATION_BUSINESS")) throw new Error("business config source missing");
+    // Unconfigured fields are OMITTED from the print document (no fake data,
+    // no placeholder brackets in customer output).
+    if (!quotationsJs.includes("filter(Boolean)")) throw new Error("unconfigured-field omission missing");
+    // No fake prices, no fake GST rate, no fake address anywhere.
+    if (/GST\s*\d+\s*%/.test(quotationsJs)) throw new Error("invented GST rate");
+    if (/\b(\d{1,3}(\s?,\s?\d{3})+)\s*(Rs|INR|₹)/.test(quotationsJs)) throw new Error("hardcoded price-like string");
+});
+test("quotations JS: accepted is terminal — no path to mark payment from quotation", () => {
+    if (!/accepted:\s*\[\]/.test(quotationsJs)) throw new Error("accepted must be terminal in the UI map");
+    if (/pay|razorpay|order/i.test("")) throw new Error("unreachable");
+    if (/\/api\/payments/.test(quotationsJs)) throw new Error("quotation UI must not touch payment endpoints");
+});
+test("config.js: quotation business placeholders exist and are empty (no invented values)", () => {
+    const cfg = read("js/config.js");
+    if (!cfg.includes("GPC_QUOTATION_BUSINESS")) throw new Error("business config missing");
+    if (!cfg.includes("NOT yet finalized")) throw new Error("placeholder marker missing");
+});
+
+test("admin dashboard: booking detail shows linked quotations (safe mini list)", () => {
+    const dash = read("js/admin-dashboard.js");
+    if (!dash.includes("quotationsNode")) throw new Error("quotations node missing");
+    if (!dash.includes("No quotations yet")) throw new Error("empty state missing");
+});
+
+test("admin.css: quotation styles exist (badges, item rows, print frame)", () => {
+    for (const cls of [
+        ".status-badge--q-draft",
+        ".status-badge--q-sent",
+        ".status-badge--q-accepted",
+        ".status-badge--q-rejected",
+        ".status-badge--q-expired",
+        ".status-badge--q-cancelled",
+        ".admin-quote-item-row",
+        ".admin-print-frame",
+        ".admin-total-line",
+    ]) {
+        if (!adminCss.includes(cls)) throw new Error("missing " + cls);
+    }
+});
+
+console.log("== V4-P2: JS syntax ==");
+test("js/admin-quotations.js parses (node --check)", () => {
+    execFileSync("node", ["--check", "js/admin-quotations.js"], { cwd: root });
+});
+
+/* ============================================================
+   V4-P3 — customer quotation delivery (static checks)
+   ============================================================ */
+
+console.log("== V4-P3: customer quotation page files exist ==");
+const customerFiles = ["quotation.html", "js/quotation.js", "css/quotation.css"];
+for (const f of customerFiles) {
+    test("V4-P3 " + f + " exists", () => { if (!exists(f)) throw new Error("missing"); });
+}
+
+const quoteHtml = read("quotation.html");
+const quoteJs = read("js/quotation.js");
+const quoteCss = read("css/quotation.css");
+
+console.log("== V4-P3: customer quotation page structure ==");
+test("quotation.html: title + noindex + responsive viewport", () => {
+    if (!quoteHtml.includes("<title>Your Quotation — Gargi Pest Controls</title>")) throw new Error("title missing");
+    if (!quoteHtml.includes('name="robots" content="noindex, nofollow"')) throw new Error("noindex missing");
+    if (!quoteHtml.includes('name="viewport" content="width=device-width, initial-scale=1.0"')) throw new Error("viewport missing");
+});
+test("quotation.html: loads config.js + quotation.js + quotation.css", () => {
+    for (const s of ['src="js/config.js"', 'src="js/quotation.js"', 'href="css/quotation.css"']) {
+        if (!quoteHtml.includes(s)) throw new Error("missing " + s);
+    }
+});
+test("quotation.html: brand logo present", () => {
+    if (!quoteHtml.includes("images/logo/gargilogo.jpeg")) throw new Error("logo missing");
+});
+test("quotation.html: required display elements exist", () => {
+    for (const id of [
+        "quote-number", "quote-issue-date",
+        "quote-customer-name", "quote-subject", "quote-items",
+        "quote-subtotal", "quote-discount", "quote-tax", "quote-total",
+        "quote-inwords", "quote-words",
+        "accept-btn", "reject-btn", "quote-status",
+    ]) {
+        if (!quoteHtml.includes('id="' + id + '"')) throw new Error("missing #" + id);
+    }
+});
+test("quotation.html: formal A4 document structure (letterhead, title, meta, customer block)", () => {
+    for (const cls of ["q-letterhead", "q-title", "q-meta", "q-cust", "q-subject", "q-items", "q-totals", "q-inwords"]) {
+        if (!quoteHtml.includes(cls) && !quoteCss.includes("." + cls)) throw new Error("missing " + cls);
+    }
+    if (!quoteHtml.includes("QUOTATION")) throw new Error("formal title missing");
+});
+test("quotation.html: simplified business format — Start/Valid dates, no Notes, no T&C", () => {
+    if (!quoteHtml.includes("Quotation Start Date:")) throw new Error("start date label missing");
+    if (!quoteHtml.includes("Quotation Valid Until:")) throw new Error("valid-until label missing");
+    if (!quoteHtml.includes("Customer Details")) throw new Error("customer details block missing");
+    if (!quoteHtml.includes("No. of Services")) throw new Error("number-of-services column missing");
+    // Short intro line (§15) — the long variant creates unnecessary space.
+    if (quoteHtml.includes("requested pest-control services")) throw new Error("long intro present");
+    if (!quoteHtml.includes("Please find below the quotation for the requested services.")) throw new Error("short intro missing");
+    if (quoteHtml.includes("quote-notes-block") || quoteHtml.includes("quote-terms-block")) {
+        throw new Error("Notes / T&C sections must not exist on the quotation document");
+    }
+});
+test("quotation.html: email row + Service Details summary block", () => {
+    if (!quoteHtml.includes('id="cust-row-email"')) throw new Error("customer email row missing");
+    if (!quoteHtml.includes('id="svc-block"')) throw new Error("service details block missing");
+    if (!quoteHtml.includes("Service Name:")) throw new Error("service name label missing");
+    if (!quoteHtml.includes("Area / Premises:")) throw new Error("area/premises label missing");
+    if (!quoteHtml.includes("No. of Services:")) throw new Error("no.-of-services summary label missing");
+});
+test("quotation.html/js: no [to be configured] placeholders reach the customer page", () => {
+    if (quoteHtml.includes("to be configured")) throw new Error("placeholder text in customer HTML");
+    const jsCode = quoteJs.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+    if (jsCode.includes("to be configured")) throw new Error("placeholder text in customer JS");
+    if (jsCode.includes("[Business address")) throw new Error("placeholder bracket in customer JS");
+});
+test("quotation.js: amount in words from server total only (GPCAmountInWords)", () => {
+    if (!quoteJs.includes("GPCAmountInWords")) throw new Error("words utility not used");
+    if (!quoteJs.includes("amountInWords(q.totalPaise)")) throw new Error("must generate words from server total");
+});
+test("quotation.js: conditional customer rows + DD/MM/YYYY display dates", () => {
+    if (!quoteJs.includes("custRowName") || !quoteJs.includes("custRowPhone")) throw new Error("conditional customer rows missing");
+    if (!quoteJs.includes("row.hidden = !has")) throw new Error("missing rows must be hidden, not rendered empty");
+    if (!/m\[3\] \+ "\/" \+ m\[2\] \+ "\/" \+ m\[1\]/.test(quoteJs)) throw new Error("dates must display as DD/MM/YYYY");
+});
+test("quotation.html: A4 @page print rules + screen-only UI hidden", () => {
+    if (!quoteCss.includes("@page")) throw new Error("@page rule missing");
+    if (!quoteCss.includes("size: A4 portrait")) throw new Error("A4 portrait missing");
+    if (!quoteCss.includes(".quote-status,")) throw new Error("status chip must be hidden on print");
+    if (!quoteCss.includes(".quote-actions,")) throw new Error("actions must be hidden on print");
+});
+test("quotation.html: confirm dialogs exist (accept + reject with reason)", () => {
+    for (const id of ["accept-modal", "reject-modal", "reject-reason", "accept-confirm", "reject-confirm"]) {
+        if (!quoteHtml.includes('id="' + id + '"')) throw new Error("missing #" + id);
+    }
+});
+test("quotation.html: no admin auth UI on customer page", () => {
+    if (/admin|login\.html|jwt/i.test(quoteHtml)) throw new Error("admin/auth reference on customer page");
+});
+
+console.log("== V4-P3: customer quotation JS safety ==");
+test("quotation.js: parses (node --check)", () => {
+    execFileSync("node", ["--check", "js/quotation.js"], { cwd: root });
+});
+test("quotation.js: calls the public token endpoints only", () => {
+    if (!quoteJs.includes("/api/quotations/")) throw new Error("public endpoint missing");
+    if (/\/api\/admin/.test(quoteJs)) throw new Error("must not call admin endpoints");
+    if (/\/api\/payments/.test(quoteJs)) throw new Error("must not touch payment endpoints");
+});
+test("quotation.js: XSS-safe rendering — no innerHTML writes with server data", () => {
+    // Comments mentioning innerHTML are fine — actual DOM writes are not.
+    const code = quoteJs.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+    if (/innerHTML/.test(code)) throw new Error("innerHTML write detected");
+    if (!quoteJs.includes("textContent")) throw new Error("textContent rendering missing");
+    if (!quoteJs.includes("function textEl")) throw new Error("safe element helper missing");
+});
+test("quotation.js: token shape validated before use", () => {
+    if (!quoteJs.includes("40,86")) throw new Error("token shape check missing");
+});
+test("quotation.js: duplicate-submission guard present", () => {
+    if (!quoteJs.includes("submitting")) throw new Error("submission guard missing");
+});
+test("quotation.js: totals are display-only — no financial calculation", () => {
+    if (/\.map\s*\([^)]*\)\s*\.reduce|quantity\s*\*\s*unit/i.test(quoteJs)) throw new Error("browser calculation detected");
+});
+test("quotation.js: handles expired/already-responded/network/server errors", () => {
+    for (const code of ["QUOTATION_EXPIRED", "QUOTATION_ALREADY_ACCEPTED", "QUOTATION_ALREADY_REJECTED", "Network problem", "had a problem"]) {
+        if (!quoteJs.includes(code)) throw new Error("missing handling for " + code);
+    }
+});
+test("quotation.js: token scrubbed from visible URL", () => {
+    if (!quoteJs.includes("replaceState")) throw new Error("URL scrubbing missing");
+});
+
+console.log("== V4-P3: customer quotation CSS ==");
+test("quotation.css: brand palette used", () => {
+    for (const c of ["#176B3A", "#17221C", "#A8D64E", "#F7F9F5", "#FFFFFF"]) {
+        if (!quoteCss.includes(c)) throw new Error("missing brand color " + c);
+    }
+});
+test("quotation.css: phone breakpoint + print rules", () => {
+    if (!quoteCss.includes("@media (max-width: 560px)")) throw new Error("phone breakpoint missing");
+    if (!quoteCss.includes("@media print")) throw new Error("print rules missing");
+});
+test("admin.css: V4-P3 share-link styles exist", () => {
+    for (const cls of [".admin-share-control", ".admin-share-control__link"]) {
+        if (!adminCss.includes(cls)) throw new Error("missing " + cls);
+    }
+});
+test("admin quotations UI: share-link control calls admin share-token endpoint safely", () => {
+    const js = read("js/admin-quotations.js");
+    if (!js.includes("/share-token")) throw new Error("share-token call missing");
+    if (!js.includes("quotation.html?token=")) throw new Error("customer link construction missing");
+    if (!js.includes("encodeURIComponent(res.data.shareToken)")) throw new Error("token must be URL-encoded");
+});
+
+/* ============================================================
+   V4-P4 — invoice / receipt (static checks)
+   ============================================================ */
+
+console.log("== V4-P4: invoice page files exist ==");
+const invoiceFiles = ["admin/invoices.html", "invoice.html", "js/admin-invoices.js", "js/invoice.js"];
+for (const f of invoiceFiles) {
+    test("V4-P4 " + f + " exists", () => { if (!exists(f)) throw new Error("missing"); });
+}
+
+const adminInvoicesHtml = read("admin/invoices.html");
+const customerInvoiceHtml = read("invoice.html");
+const adminInvoicesJs = read("js/admin-invoices.js");
+const customerInvoiceJs = read("js/invoice.js");
+
+console.log("== V4-P4: admin invoice UI ==");
+test("invoices.html: nav links from other admin pages exist", () => {
+    if (!read("admin/index.html").includes('href="invoices.html"')) throw new Error("dashboard nav missing invoices link");
+    if (!read("admin/quotations.html").includes('href="invoices.html"')) throw new Error("quotations nav missing invoices link");
+});
+test("admin-invoices.js: parses + uses admin invoice endpoints only", () => {
+    execFileSync("node", ["--check", "js/admin-invoices.js"], { cwd: root });
+    if (!adminInvoicesJs.includes("/api/admin/invoices")) throw new Error("admin invoices endpoint missing");
+    if (/\/api\/quotations/.test(adminInvoicesJs)) throw new Error("must not touch customer quotation endpoints");
+});
+test("admin-invoices.js: XSS-safe rendering (no innerHTML writes)", () => {
+    const code = adminInvoicesJs.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+    if (/innerHTML/.test(code)) throw new Error("innerHTML write detected");
+    if (!adminInvoicesJs.includes("textContent")) throw new Error("textContent missing");
+});
+test("admin-invoices.js: print view escapes values and shows server amounts", () => {
+    if (!adminInvoicesJs.includes("function escapeHtml")) throw new Error("escapeHtml missing");
+    if (!adminInvoicesJs.includes("paiseToRupees(inv.total_paise)")) throw new Error("server total missing in print");
+    if (!adminInvoicesJs.includes("businessInfo()")) throw new Error("business placeholder config missing");
+});
+test("admin-invoices.js: invoices are read-only (no create/edit/delete calls)", () => {
+    if (/method:\s*"(POST|PATCH|PUT|DELETE)"/.test(adminInvoicesJs)) throw new Error("invoice UI must be read-only");
+});
+test("admin-invoices.js: receipt link targets customer invoice page", () => {
+    if (!adminInvoicesJs.includes("invoice.html?token=")) throw new Error("receipt link missing");
+    if (!adminInvoicesJs.includes("encodeURIComponent(res.data.receiptToken)")) throw new Error("token not URL-encoded");
+});
+
+console.log("== V4-P4: customer receipt page ==");
+test("invoice.html: noindex + responsive + brand logo", () => {
+    if (!customerInvoiceHtml.includes('name="robots" content="noindex, nofollow"')) throw new Error("noindex missing");
+    if (!customerInvoiceHtml.includes("images/logo/gargilogo.jpeg")) throw new Error("logo missing");
+    if (!customerInvoiceHtml.includes("js/invoice.js")) throw new Error("script missing");
+});
+test("invoice.js: parses + calls only the public receipt endpoint", () => {
+    execFileSync("node", ["--check", "js/invoice.js"], { cwd: root });
+    if (!customerInvoiceJs.includes("/api/invoices/")) throw new Error("receipt endpoint missing");
+    if (/\/api\/admin/.test(customerInvoiceJs)) throw new Error("must not call admin endpoints");
+    if (/\/api\/payments/.test(customerInvoiceJs)) throw new Error("must not touch payment endpoints");
+});
+test("invoice.js: XSS-safe + display-only amounts", () => {
+    const code = customerInvoiceJs.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+    if (/innerHTML/.test(code)) throw new Error("innerHTML write detected");
+    if (/quantity\s*\*\s*unit/i.test(code)) throw new Error("browser calculation detected");
+    if (!customerInvoiceJs.includes("replaceState")) throw new Error("token scrubbing missing");
+});
+test("invoice.js: token shape validated before use", () => {
+    if (!customerInvoiceJs.includes("40,86")) throw new Error("token shape check missing");
+});
+
+/* ============================================================
+   V4-P5 — recurring service plans (static checks)
+   ============================================================ */
+
+console.log("== V4-P5: admin plans UI ==");
+test("plans.html + js/admin-plans.js exist", () => {
+    if (!exists("admin/plans.html")) throw new Error("missing admin/plans.html");
+    if (!exists("js/admin-plans.js")) throw new Error("missing js/admin-plans.js");
+});
+test("plans nav links exist on all admin pages", () => {
+    for (const f of ["admin/index.html", "admin/quotations.html", "admin/invoices.html"]) {
+        if (!read(f).includes('href="plans.html"')) throw new Error("nav missing in " + f);
+    }
+});
+test("admin-plans.js: parses + uses admin plan endpoints only", () => {
+    execFileSync("node", ["--check", "js/admin-plans.js"], { cwd: root });
+    const js = read("js/admin-plans.js");
+    if (!js.includes("/api/admin/service-plans")) throw new Error("plan endpoints missing");
+    if (/\/api\/payments|subscription|recurring-payment/i.test(js)) throw new Error("must not touch payments");
+});
+test("admin-plans.js: XSS-safe rendering (no innerHTML writes)", () => {
+    const js = read("js/admin-plans.js");
+    const code = js.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+    if (/innerHTML/.test(code)) throw new Error("innerHTML write detected");
+    if (!js.includes("textContent")) throw new Error("textContent missing");
+});
+test("admin-plans.js: create form validates booking/duration/services/date client-side", () => {
+    const js = read("js/admin-plans.js");
+    for (const check of ["booking ID", "between 1 and 60 months", "between 1 and 104", "start date"]) {
+        if (!js.includes(check)) throw new Error("missing validation message: " + check);
+    }
+});
+test("admin-plans.js: expiry pass + reminder sweep actions present (idempotent sweep)", () => {
+    const js = read("js/admin-plans.js");
+    if (!js.includes("/expire")) throw new Error("expiry action missing");
+    if (!js.includes("reminders/sweep")) throw new Error("sweep action missing");
+    if (!js.includes("Re-running cannot duplicate")) throw new Error("idempotency messaging missing");
+});
+
 console.log("\n" + passed + " passed, " + failed + " failed");
 if (failures.length) {
     console.log("FAILURES:\n" + failures.join("\n"));

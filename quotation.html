@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Your Quotation — Gargi Pest Controls</title>
+    <meta name="description" content="View and respond to your Gargi Pest Controls quotation.">
+    <meta name="robots" content="noindex, nofollow">
+    <link rel="icon" type="image/svg+xml" href="favicon.svg">
+    <link rel="stylesheet" href="css/quotation.css">
+</head>
+<body class="quote-body">
+    <header class="quote-header">
+        <img class="quote-header__logo" src="images/logo/gargilogo.jpeg" alt="Gargi Pest Controls" width="64" height="64">
+    </header>
+
+    <main class="quote-main" id="main-content">
+        <!-- Link problem / loading states -->
+        <section class="quote-state" id="quote-state" role="status">
+            <p class="quote-state__message" id="quote-state-message">Loading your quotation…</p>
+        </section>
+
+        <!-- Quotation document (formal A4-style business quotation) -->
+        <article class="quote-document" id="quote-document" hidden aria-labelledby="quote-heading">
+            <!-- 1–4: business letterhead + separator -->
+            <header class="q-letterhead">
+                <img class="q-letterhead__logo" src="images/logo/gargilogo.jpeg" alt="Gargi Pest Controls" width="56" height="56">
+                <div class="q-letterhead__left">
+                    <p class="q-letterhead__name">Gargi Pest Controls</p>
+                    <p class="q-letterhead__tagline">Professional Pest Management Services</p>
+                    <p class="q-letterhead__reg" id="q-reg" hidden></p>
+                </div>
+                <div class="q-letterhead__contact" id="q-contact" hidden></div>
+            </header>
+            <hr class="q-rule">
+            <hr class="q-rule q-rule--thin">
+
+            <!-- 5: quotation number + Start/Valid dates (formal meta block) -->
+            <div class="q-meta">
+                <div class="q-meta__row"><span class="q-meta__lbl">Quotation No.:</span><span class="q-meta__val" id="quote-number"></span></div>
+                <div class="q-meta__row"><span class="q-meta__lbl">Quotation Start Date:</span><span class="q-meta__val" id="quote-issue-date"></span></div>
+                <div class="q-meta__row"><span class="q-meta__lbl">Quotation Valid Until:</span><span class="q-meta__val" id="quote-valid-until"></span></div>
+            </div>
+
+            <!-- 6: centered formal title -->
+            <h1 class="q-title" id="quote-heading">QUOTATION</h1>
+
+            <!-- 7: conditional customer-details block (rows hidden when the field is absent) -->
+            <div class="q-cust">
+                <h3 class="q-cust__title">Customer Details</h3>
+                <div class="q-cust__row" id="cust-row-name"><span class="q-cust__lbl">Customer Name:</span><span class="q-cust__val" id="quote-customer-name"></span></div>
+                <div class="q-cust__row" id="cust-row-area"><span class="q-cust__lbl">Area:</span><span class="q-cust__val" id="quote-customer-area"></span></div>
+                <div class="q-cust__row" id="cust-row-address"><span class="q-cust__lbl">Address:</span><span class="q-cust__val" id="quote-customer-address"></span></div>
+                <div class="q-cust__row" id="cust-row-phone"><span class="q-cust__lbl">Phone:</span><span class="q-cust__val" id="quote-customer-phone"></span></div>
+                <div class="q-cust__row" id="cust-row-email"><span class="q-cust__lbl">Email:</span><span class="q-cust__val" id="quote-customer-email"></span></div>
+            </div>
+
+            <!-- 8: subject (service + area/premises) -->
+            <p class="q-subject"><strong>Subject:</strong> <b id="quote-subject"></b></p>
+
+            <!-- 9: service summary (actual booking data: name / premises / count) -->
+            <div class="q-svc" id="svc-block">
+                <h3 class="q-svc__title">Service Details</h3>
+                <div class="q-svc__row" id="svc-row-name"><span class="q-svc__lbl">Service Name:</span><span class="q-svc__val" id="quote-service-name"></span></div>
+                <div class="q-svc__row" id="svc-row-area"><span class="q-svc__lbl">Area / Premises:</span><span class="q-svc__val" id="quote-service-area"></span></div>
+                <div class="q-svc__row" id="svc-row-count"><span class="q-svc__lbl">No. of Services:</span><span class="q-svc__val" id="quote-service-count"></span></div>
+            </div>
+
+            <!-- 10: single short intro -->
+            <p class="q-intro">Please find below the quotation for the requested services.</p>
+
+            <!-- 10: main bordered service table (simplified columns) -->
+            <div class="q-table-wrap">
+                <table class="q-items">
+                    <thead>
+                        <tr>
+                            <th scope="col" class="q-col-desc">Service</th>
+                            <th scope="col" class="q-col-area">Area / Premises</th>
+                            <th scope="col" class="num q-col-qty">No. of Services</th>
+                            <th scope="col" class="num q-col-amt">Amount (₹)</th>
+                        </tr>
+                    </thead>
+                    <tbody id="quote-items"></tbody>
+                </table>
+            </div>
+
+            <!-- 11: totals -->
+            <table class="q-totals">
+                <tbody>
+                    <tr id="quote-row-subtotal">
+                        <th scope="row">Subtotal</th>
+                        <td class="num" id="quote-subtotal"></td>
+                    </tr>
+                    <tr id="quote-row-discount" hidden>
+                        <th scope="row">Discount</th>
+                        <td class="num" id="quote-discount"></td>
+                    </tr>
+                    <tr id="quote-row-tax" hidden>
+                        <th scope="row">Tax</th>
+                        <td class="num" id="quote-tax"></td>
+                    </tr>
+                    <tr class="q-totals__grand">
+                        <th scope="row">Grand Total</th>
+                        <td class="num" id="quote-total"></td>
+                    </tr>
+                </tbody>
+            </table>
+            <span id="quote-currency" class="q-visually-hidden">INR</span>
+
+            <!-- 16–17: thank-you + authorized signature (part of the document,
+                 printed; action buttons stay outside the print area) -->
+            <div class="q-closing">
+                <p class="q-closing__thanks">Thank you for choosing Gargi Pest Controls.</p>
+                <div class="q-closing__sig">
+                    <p class="q-closing__for">For Gargi Pest Controls</p>
+                    <p class="q-closing__line">Authorized Signature</p>
+                </div>
+            </div>
+
+            <!-- 12: amount in words -->
+            <p class="q-inwords" id="quote-inwords" hidden>
+                <b>Amount in Words:</b> Indian Rupees <span id="quote-words"></span> Only
+            </p>
+
+            <p class="q-expired-note" id="quote-expired-note" hidden>This quotation has expired. Please contact us for a fresh quotation.</p>
+
+            <!-- status + actions (screen only) -->
+            <p class="quote-status" id="quote-status" role="status"></p>
+
+            <div class="quote-actions" id="quote-actions">
+                <button type="button" class="quote-btn quote-btn--accept" id="accept-btn">Accept quotation</button>
+                <button type="button" class="quote-btn quote-btn--reject" id="reject-btn">Reject quotation</button>
+                <p class="quote-actions__hint">Accepting confirms you would like to proceed with this quotation. Payment is arranged separately.</p>
+            </div>
+
+            <!-- V4-P6: post-acceptance payment actions (screen only). Exactly
+                 one of these is shown, driven by the server payload. -->
+            <div class="quote-actions" id="payment-actions" hidden>
+                <a class="quote-btn quote-btn--accept quote-link-btn" id="pay-now-link" href="#">Pay Now</a>
+                <p class="quote-actions__hint">Quotation accepted. Use Pay Now to pay securely through Razorpay (TEST mode).</p>
+            </div>
+            <div class="quote-actions" id="payment-completed" hidden>
+                <a class="quote-btn quote-btn--accept quote-link-btn" id="view-receipt-link" href="#">View Receipt</a>
+                <p class="quote-actions__hint">Payment completed. Thank you!</p>
+            </div>
+
+            <p class="quote-result" id="quote-result" role="status" hidden></p>
+            <p class="quote-error" id="quote-error" role="alert" hidden></p>
+
+            <button type="button" class="quote-btn quote-btn--print" id="print-btn" hidden>Print / Save as PDF</button>
+        </article>            <!-- Response success panel -->
+        <section class="quote-success" id="quote-success" hidden aria-live="polite">
+            <h1 id="quote-success-title">Thank you</h1>
+            <p id="quote-success-message"></p>
+            <div class="quote-actions" id="success-payment-actions" hidden>
+                <a class="quote-btn quote-btn--accept quote-link-btn" id="success-pay-now-link" href="#">Pay Now</a>
+                <p class="quote-actions__hint">Amount payable shown on the quotation. Payment is verified server-side.</p>
+            </div>
+            <button type="button" class="quote-btn quote-btn--print" id="success-print-btn" hidden>Print / Save as PDF</button>
+        </section>
+    </main>
+
+    <!-- Confirm dialogs -->
+    <div class="quote-modal" id="accept-modal" role="dialog" aria-modal="true" aria-labelledby="accept-modal-title" hidden>
+        <div class="quote-modal__backdrop" data-close-modal></div>
+        <div class="quote-modal__panel">
+            <h2 id="accept-modal-title">Accept this quotation?</h2>
+            <p>Please confirm you would like to accept the quotation. This lets our team schedule your service. Payment is arranged separately.</p>
+            <p class="quote-error" id="accept-modal-error" role="alert" hidden></p>
+            <div class="quote-modal__actions">
+                <button type="button" class="quote-btn" id="accept-cancel">Go back</button>
+                <button type="button" class="quote-btn quote-btn--accept" id="accept-confirm">Yes, accept</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="quote-modal" id="reject-modal" role="dialog" aria-modal="true" aria-labelledby="reject-modal-title" hidden>
+        <div class="quote-modal__backdrop" data-close-modal></div>
+        <div class="quote-modal__panel">
+            <h2 id="reject-modal-title">Reject this quotation?</h2>
+            <p>If something isn't right, tell us why (optional, max 500 characters):</p>
+            <label class="quote-visually-hidden" for="reject-reason">Reason for rejecting</label>
+            <textarea id="reject-reason" rows="3" maxlength="500" placeholder="e.g. Price above our budget"></textarea>
+            <p class="quote-error" id="reject-modal-error" role="alert" hidden></p>
+            <div class="quote-modal__actions">
+                <button type="button" class="quote-btn" id="reject-cancel">Go back</button>
+                <button type="button" class="quote-btn quote-btn--reject" id="reject-confirm">Reject quotation</button>
+            </div>
+        </div>
+    </div>
+
+    <footer class="quote-footer">
+        <p>Business contact details are being finalized and will appear here.</p>
+    </footer>
+
+    <script src="js/config.js"></script>
+    <script src="js/amount-in-words.js"></script>
+    <script src="js/quotation.js"></script>
+</body>
+</html>

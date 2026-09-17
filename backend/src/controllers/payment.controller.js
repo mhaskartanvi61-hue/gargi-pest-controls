@@ -9,7 +9,12 @@
  */
 
 const { ZodError } = require("zod");
-const { createOrderSchema, verifyPaymentSchema } = require("../schemas/payment.schema");
+const {
+    createOrderSchema,
+    verifyPaymentSchema,
+    createQuotationOrderSchema,
+    verifyQuotationPaymentSchema,
+} = require("../schemas/payment.schema");
 
 function createPaymentController(paymentService) {
     function validationError(res, err, message) {
@@ -56,6 +61,46 @@ function createPaymentController(paymentService) {
         }
     }
 
+    /**
+     * V4-P6: create/reuse a quotation-linked TEST order. The body carries
+     * ONLY the pay token; the order amount comes from the quotation row.
+     * Unknown/malformed tokens → 404 (identical), payable-state violations
+     * → 409/410 — all mapped to safe JSON, no internals.
+     */
+    async function createQuotationOrderHandler(req, res, next) {
+        try {
+            const { payToken } = createQuotationOrderSchema.parse(req.body);
+            const order = await paymentService.createOrderForQuotation(payToken);
+            return res.status(201).json({
+                success: true,
+                message: "Payment order created",
+                order,
+            });
+        } catch (err) {
+            if (err instanceof ZodError) return validationError(res, err, "Invalid payment request");
+            return next(err);
+        }
+    }
+
+    /**
+     * V4-P6: server-side verification for a quotation-linked payment.
+     * Same safe error mapping as the booking verify handler.
+     */
+    async function verifyQuotationPaymentHandler(req, res, next) {
+        try {
+            const input = verifyQuotationPaymentSchema.parse(req.body);
+            const payment = await paymentService.verifyQuotationPayment(input);
+            return res.status(200).json({
+                success: true,
+                message: "Payment verified",
+                payment,
+            });
+        } catch (err) {
+            if (err instanceof ZodError) return validationError(res, err, "Invalid payment verification data");
+            return next(err);
+        }
+    }
+
     async function webhookHandler(req, res, next) {
         try {
             const rawBody = req.body && Buffer.isBuffer(req.body) ? req.body.toString("utf8") : "";
@@ -78,7 +123,13 @@ function createPaymentController(paymentService) {
         }
     }
 
-    return { createOrderHandler, verifyPaymentHandler, webhookHandler };
+    return {
+        createOrderHandler,
+        createQuotationOrderHandler,
+        verifyPaymentHandler,
+        verifyQuotationPaymentHandler,
+        webhookHandler,
+    };
 }
 
 module.exports = { createPaymentController };

@@ -160,6 +160,7 @@ No real contact details or production domain are published in this repository. N
 
 - `GPC_API_BASE_URL` — set `window.GPC_API_BASE_URL` (e.g. in `js/config.js`) to the deployed API origin before `js/script.js` loads. It defaults to `http://localhost:5000` for local development only.
 
+
 The local development configuration keeps working unchanged: `node tests/server.js` (frontend on port 8137) plus the backend on port 5000.
 
 ## Enquiry / Booking Form (V3 — connected)
@@ -311,6 +312,61 @@ node tests/admin-static.test.js     # admin static + security checks
 node tests/server.js &               # then:
 node tests/browser.test.js           # public site browser tests
 node tests/admin-browser.test.js     # admin browser tests (API stubbed)
+```
+
+## Quotation Management (V4-P2)
+
+Admin quotation system linked to the existing bookings — no new frameworks, no second notification/payment system, no live payments.
+
+### Workflow
+
+```
+booking → draft → sent → accepted | rejected | expired | cancelled
+```
+
+- Transitions are validated **server-side** (`QUOTATION_STATUS_TRANSITIONS` in `quotation.service.js`); invalid hops return `409 INVALID_STATUS_TRANSITION`.
+- `accepted`, `rejected`, `expired`, `cancelled` are terminal.
+- **Accepted ≠ paid** — payments remain the separate V3-P3 system; only verified payment is paid.
+
+### Database (migration 011 — manual, idempotent)
+
+- `quotations`: quotation_number (UNIQUE, `GPC-Q-000001` format), booking_id FK `ON DELETE RESTRICT`, status CHECK, integer-paise amounts with a storage-level `total = subtotal − discount + tax` CHECK, `valid_until ≥ issue_date` CHECK.
+- `quotation_items`: FK to quotations `ON DELETE CASCADE`, positive quantity, non-negative unit price, `line_total = quantity × unit_price` CHECK.
+- `quotation_number_seq`: deterministic server-side numbering (uniqueness enforced by UNIQUE index, not timestamps).
+- `notifications.type` CHECK widened with `QUOTE_SENT`, `QUOTE_ACCEPTED`, `QUOTE_REJECTED`, `QUOTE_EXPIRED` (same V3-P3 architecture).
+- Rollback: `backend/src/db/migrations/rollback/011_create_quotations.sql`.
+
+```bash
+psql "$DATABASE_URL" -f backend/src/db/migrations/011_create_quotations.sql
+```
+
+### Admin API (all JWT-protected, Zod-validated, parameterized SQL)
+
+- `POST /api/admin/quotations` — create a draft for an existing booking (transaction: quotation + items + totals atomically)
+- `GET /api/admin/quotations` — paginated list, `status`/`bookingId` filters
+- `GET /api/admin/quotations/:id` — detail incl. customer info read from the linked booking
+- `PATCH /api/admin/quotations/:id` — draft-only financial/notes editing (row locked `FOR UPDATE`, guarded `AND status = 'draft'`)
+- `PATCH /api/admin/quotations/:id/status` — controlled transitions + `QUOTE_*` notification (fire-and-forget)
+
+### Financial calculation safety
+
+- All money math is **server-side, integer paise** — no floats. The browser sends descriptions, quantities and unit prices; the server recalculates line totals, subtotal, discount sanity and total. Client-supplied totals are never stored.
+- Quantity: positive integer. Unit price/discount: non-negative integers. Discount > subtotal → 400. Line amounts and totals must fit a DB INT and JS safe-integer range.
+- **Tax is pinned to 0** — no GST rate is invented. Real tax settings must be supplied as an explicit business configuration before tax can be enabled.
+
+### Admin UI + print
+
+- New `admin/quotations.html` (+ `js/admin-quotations.js`): list with status filter and pagination, create-from-booking form with line-item rows (description / qty / unit price in ₹), draft editor, transition-aware status select, and booking-detail integration (linked quotations mini list).
+- Print-ready quotation renders into an isolated iframe via `window.print()` (Save as PDF works through the browser's print dialog). **No PDF dependency added** — a high-quality HTML print view was chosen deliberately to keep the dependency surface zero.
+- Business identity (address/phone/email/website/registration) renders from `window.GPC_QUOTATION_BUSINESS` in `js/config.js`; all values are empty placeholders marked "to be configured" — nothing invented. Internal notes are never included in the print view.
+
+### V4-P2 test commands
+
+```bash
+cd backend && npm test               # includes quotation unit/API + real-DB E2E
+node tests/admin-static.test.js     # quotation UI static + security checks
+node tests/server.js &               # then:
+node tests/admin-browser.test.js     # quotation browser tests (API stubbed)
 ```
 
 ## Roadmap

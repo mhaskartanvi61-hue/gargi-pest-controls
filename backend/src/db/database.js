@@ -27,6 +27,34 @@ async function query(text, params) {
     return getPool().query(text, params);
 }
 
+/**
+ * V4-P2: run `fn(client)` inside a single PostgreSQL transaction. COMMIT on
+ * success; ROLLBACK on any thrown error (the error is re-thrown so callers
+ * can surface it). The client is always released back to the pool.
+ *
+ * Used for multi-statement writes that must be all-or-nothing (e.g. a
+ * quotation row + its line items must never be half-created).
+ */
+async function withTransaction(fn) {
+    const client = await getPool().connect();
+    try {
+        await client.query("BEGIN");
+        const result = await fn(client);
+        await client.query("COMMIT");
+        return result;
+    } catch (err) {
+        try {
+            await client.query("ROLLBACK");
+        } catch (rollbackErr) {
+            // The original error is what matters; a failed ROLLBACK (broken
+            // connection) must not mask it.
+        }
+        throw err;
+    } finally {
+        client.release();
+    }
+}
+
 /** Connectivity probe used by health checks; never throws. */
 async function ping() {
     if (!env.databaseUrl) {
@@ -47,4 +75,4 @@ async function closePool() {
     }
 }
 
-module.exports = { query, ping, closePool, getPool };
+module.exports = { query, ping, closePool, getPool, withTransaction };

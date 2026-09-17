@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Your Receipt — Gargi Pest Controls</title>
+    <meta name="description" content="View your Gargi Pest Controls payment receipt.">
+    <meta name="robots" content="noindex, nofollow">
+    <link rel="icon" type="image/svg+xml" href="favicon.svg">
+    <link rel="stylesheet" href="css/quotation.css">
+</head>
+<body class="quote-body">
+    <header class="quote-header">
+        <img class="quote-header__logo" src="images/logo/gargilogo.jpeg" alt="Gargi Pest Controls" width="64" height="64">
+    </header>
+
+    <main class="quote-main" id="main-content">
+        <!-- Link problem / loading states -->
+        <section class="quote-state" id="receipt-state" role="status">
+            <p class="quote-state__message" id="receipt-state-message">Loading your receipt…</p>
+        </section>
+
+        <!-- Receipt document -->
+        <section class="quote-document" id="receipt-document" hidden aria-labelledby="receipt-heading">
+            <div class="quote-document__head">
+                <div>
+                    <h1 id="receipt-heading">Payment Receipt</h1>
+                    <p class="quote-document__number" id="receipt-number"></p>
+                </div>
+                <p class="quote-status quote-status--accepted" id="receipt-status">Paid</p>
+            </div>
+
+            <div class="quote-dates">
+                <div class="quote-dates__item">
+                    <span class="quote-dates__label">Issue date</span>
+                    <span class="quote-dates__value" id="receipt-issue-date"></span>
+                </div>
+            </div>
+
+            <h2>Amount paid</h2>
+            <table class="quote-totals">
+                <tbody>
+                    <tr id="receipt-row-subtotal">
+                        <th scope="row">Subtotal</th>
+                        <td class="num" id="receipt-subtotal"></td>
+                    </tr>
+                    <tr id="receipt-row-discount" hidden>
+                        <th scope="row">Discount</th>
+                        <td class="num" id="receipt-discount"></td>
+                    </tr>
+                    <tr id="receipt-row-tax" hidden>
+                        <th scope="row">Tax</th>
+                        <td class="num" id="receipt-tax"></td>
+                    </tr>
+                    <tr class="quote-totals__grand">
+                        <th scope="row">Amount paid (<span id="receipt-currency">INR</span>)</th>
+                        <td class="num" id="receipt-total"></td>
+                    </tr>
+                </tbody>
+            </table>
+
+            <h2>Payment</h2>
+            <p class="quote-service" id="receipt-payment-reference"></p>
+            <p class="quote-customer__detail">Thank you for your payment. This receipt confirms the amount received — service scheduling is handled separately.</p>
+
+            <p class="quote-error" id="receipt-error" role="alert" hidden></p>
+
+            <button type="button" class="quote-btn quote-btn--print" id="receipt-print-btn">Print / Save as PDF</button>
+        </section>
+    </main>
+
+    <footer class="quote-footer">
+        <p>Business contact details are being finalized and will appear here.</p>
+    </footer>
+
+    <script src="js/config.js"></script>
+    <script src="js/invoice.js"></script>
+</body>
+</html>
