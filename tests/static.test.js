@@ -244,16 +244,24 @@ test("booking CTA anchors point to contact.html#book on every page", () => {
 });
 
 console.log("== V2.1: branding, logo & splash ==");
-test("logo assets exist", () => {
+test("required logo assets exist", () => {
+    // Official business logo (JPEG), the splash mark still used by the
+    // opening animation, and the technical favicon.
     for (const f of [
         "images/logo/gargi-mark.svg",
-        "images/logo/gargi-mark-flat.svg",
-        "images/logo/gargi-logo-horizontal.svg",
-        "images/logo/gargi-logo-horizontal-dark.svg",
         "images/logo/gargilogo.jpeg",
         "favicon.svg",
     ]) {
         if (!exists(f)) throw new Error("missing " + f);
+    }
+});
+test("obsolete logo SVG variants are removed", () => {
+    for (const f of [
+        "images/logo/gargi-mark-flat.svg",
+        "images/logo/gargi-logo-horizontal.svg",
+        "images/logo/gargi-logo-horizontal-dark.svg",
+    ]) {
+        if (exists(f)) throw new Error("obsolete asset still present: " + f);
     }
 });
 test("all pages use the official logo in header and footer", () => {
