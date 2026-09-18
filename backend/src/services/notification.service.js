@@ -34,6 +34,9 @@ const { env } = require("../config/env");
 // V4-P5: SERVICE_UPCOMING / SERVICE_DUE / SERVICE_OVERDUE / PLAN_EXPIRING /
 // PLAN_RENEWAL join the same list (migration 014 widening). Reminder
 // generation itself is idempotent via the service_reminders ledger.
+// Phase G4: QUOTE_REMINDER (sent quotation still awaiting a response) and
+// QUOTE_PAYMENT_REMINDER (accepted quotation still unpaid) join the same
+// list (migration 017 widening) — same idempotent service_reminders ledger.
 const NOTIFICATION_TYPES = [
     "BOOKING_CREATED",
     "BOOKING_CONFIRMED",
@@ -53,6 +56,8 @@ const NOTIFICATION_TYPES = [
     "SERVICE_OVERDUE",
     "PLAN_EXPIRING",
     "PLAN_RENEWAL",
+    "QUOTE_REMINDER",
+    "QUOTE_PAYMENT_REMINDER",
 ];
 
 const INSERT_SQL = `
@@ -127,6 +132,8 @@ function subjectFor(type) {
         QUOTE_ACCEPTED: "Quotation accepted",
         QUOTE_REJECTED: "Quotation declined",
         QUOTE_EXPIRED: "Quotation expired",
+        QUOTE_REMINDER: "Quotation awaiting your response",
+        QUOTE_PAYMENT_REMINDER: "Quotation accepted — payment pending",
     };
     return map[type] || "Gargi Pest Controls update";
 }
@@ -146,6 +153,8 @@ function textFor(type, bookingId) {
         QUOTE_ACCEPTED: `Gargi Pest Controls: the quotation for booking${id} has been accepted.`,
         QUOTE_REJECTED: `Gargi Pest Controls: the quotation for booking${id} was declined.`,
         QUOTE_EXPIRED: `Gargi Pest Controls: the quotation for booking${id} has expired.`,
+        QUOTE_REMINDER: `Gargi Pest Controls: the quotation for booking${id} is still awaiting your response.`,
+        QUOTE_PAYMENT_REMINDER: `Gargi Pest Controls: the quotation for booking${id} has been accepted and payment is still pending.`,
     };
     return map[type] || "Gargi Pest Controls update.";
 }

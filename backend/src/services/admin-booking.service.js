@@ -171,10 +171,13 @@ function createAdminBookingService({ query, notifications = defaultEnqueueNotifi
 
             // V4-P2: attach quotations linked to this booking (safe fields
             // only — totals and status, no internal notes here).
+            // V4-PG: has_pay_token lets the dashboard show whether the
+            // customer payment link exists WITHOUT exposing the token.
             const quotResult = await query(
                 `
                 SELECT id, quotation_number, status, issue_date, valid_until,
-                       total_paise, currency, created_at
+                       total_paise, currency, created_at,
+                       (pay_token IS NOT NULL) AS has_pay_token
                 FROM quotations
                 WHERE booking_id = $1
                 ORDER BY created_at DESC, id DESC
@@ -182,6 +185,33 @@ function createAdminBookingService({ query, notifications = defaultEnqueueNotifi
                 [id]
             );
             booking.quotations = quotResult.rows || [];
+
+            // V4-PG: workflow visibility — invoices (via the payment link)
+            // and service plans for this booking. Safe fields only.
+            const invoiceResult = await query(
+                `
+                SELECT i.invoice_number, i.status, i.issue_date,
+                       i.total_paise, i.currency, i.created_at
+                FROM invoices i
+                JOIN payments p ON p.id = i.payment_id
+                WHERE p.booking_id = $1
+                ORDER BY i.created_at DESC, i.id DESC
+                `,
+                [id]
+            );
+            booking.invoices = invoiceResult.rows || [];
+
+            const planResult = await query(
+                `
+                SELECT id, plan_number, status, start_date, end_date,
+                       total_services, services_per_year, created_at
+                FROM service_plans
+                WHERE booking_id = $1
+                ORDER BY created_at DESC, id DESC
+                `,
+                [id]
+            );
+            booking.service_plans = planResult.rows || [];
         }
         return booking;
     }

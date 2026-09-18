@@ -358,6 +358,92 @@
         return wrap;
     }
 
+    /* ---------- Phase G2: workflow visibility (quote → payment → invoice → plan) ----------
+       Everything here reads fields the protected detail endpoint already
+       returns. Safe fields only — no tokens, no provider payloads. */
+
+    function invoiceStatusLabel(status) {
+        var labels = { draft: "Draft", issued: "Issued", paid: "Paid", cancelled: "Cancelled", void: "Void" };
+        return labels[status] || (status ? String(status) : "—");
+    }
+
+    function planStatusLabel(status) {
+        var labels = { active: "Active", completed: "Completed", cancelled: "Cancelled", expired: "Expired" };
+        return labels[status] || (status ? String(status) : "—");
+    }
+
+    /* Phase G3: a sent quotation whose validity window has lapsed is
+       effectively expired — the server already refuses customer responses. */
+    function todayIso() {
+        var d = new Date();
+        var pad = function (n) { return (n < 10 ? "0" : "") + n; };
+        return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+    }
+
+    function isQuotationExpired(q) {
+        if (!q || q.status !== "sent" || !q.valid_until) return false;
+        var s = String(q.valid_until).slice(0, 10);
+        return /^\d{4}-\d{2}-\d{2}$/.test(s) && s < todayIso();
+    }
+
+    function safeList(list, emptyText, lineFor) {
+        if (!list || list.length === 0) return G.textEl("span", "", emptyText);
+        var wrap = document.createElement("ul");
+        wrap.className = "admin-quotations-mini";
+        list.forEach(function (item) {
+            wrap.appendChild(G.textEl("li", "", lineFor(item)));
+        });
+        return wrap;
+    }
+
+    function invoicesNode(list) {
+        return safeList(list, "No invoices yet", function (inv) {
+            return (
+                (inv.invoice_number || "Invoice") +
+                " — " + invoiceStatusLabel(inv.status) +
+                " — ₹ " + formatPaise(inv.total_paise) +
+                " — " + (G.formatDate(inv.issue_date) || "—")
+            );
+        });
+    }
+
+    function servicePlansNode(list) {
+        return safeList(list, "No service plans yet", function (p) {
+            return (
+                (p.plan_number || "Plan #" + p.id) +
+                " — " + planStatusLabel(p.status) +
+                " — " + (G.formatDate(p.start_date) || "—") +
+                " to " + (G.formatDate(p.end_date) || "—") +
+                " (" + (p.total_services || 0) + " services)"
+            );
+        });
+    }
+
+    /* A single at-a-glance workflow summary: latest quotation, payment,
+       invoice and service plan for the booking. */
+    function workflowSummaryNode(b) {
+        var quotations = b.quotations || [];
+        var latestQuote = quotations.length ? quotations[0] : null; // list is newest first
+        var invoices = b.invoices || [];
+        var plans = b.service_plans || [];
+        var rows = [
+            ["Quotation", latestQuote ? quotationStatusLabel(latestQuote.status) + (isQuotationExpired(latestQuote) ? " (expired)" : "") : "None"],
+            ["Payment", b.payment ? paymentStatusLabel(b.payment.status) : "None"],
+            ["Invoice", invoices.length ? invoiceStatusLabel(invoices[0].status) : "None"],
+            ["Service plan", plans.length ? planStatusLabel(plans[0].status) : "None"],
+        ];
+        var dl = document.createElement("dl");
+        dl.className = "admin-workflow";
+        rows.forEach(function (pair) {
+            var row = document.createElement("div");
+            row.className = "admin-workflow__row";
+            row.appendChild(G.textEl("dt", "", pair[0]));
+            row.appendChild(G.textEl("dd", "", pair[1]));
+            dl.appendChild(row);
+        });
+        return dl;
+    }
+
     function renderDetail(b) {
         var body = els.detailBody;
         if (!body) return;
@@ -415,6 +501,11 @@
 
         // V4-P2: quotations linked to this booking (safe fields only).
         dl.appendChild(detailRow("Quotations", quotationsNode(b.quotations)));
+
+        // Phase G2: end-to-end workflow visibility + linked invoices/plans.
+        dl.appendChild(detailRow("Workflow", workflowSummaryNode(b)));
+        dl.appendChild(detailRow("Invoices", invoicesNode(b.invoices)));
+        dl.appendChild(detailRow("Service plans", servicePlansNode(b.service_plans)));
 
         body.appendChild(dl);
 

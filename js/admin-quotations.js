@@ -94,6 +94,51 @@
         return badge;
     }
 
+    /* ---------- Phase G3: quotation expiry visibility (display only) ----------
+       The server is the expiry authority — it refuses accept/reject once
+       valid_until has passed (customer-quotation.service.js). These helpers
+       only surface that fact in the admin UI so staff can see a "sent but
+       lapsed" quotation before the customer does.                                        */
+
+    function todayIso() {
+        var d = new Date();
+        var pad = function (n) { return (n < 10 ? "0" : "") + n; };
+        return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+    }
+
+    function isPastDate(value) {
+        if (!value) return false;
+        var s = String(value).slice(0, 10);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+        return s < todayIso();
+    }
+
+    /** True only for a sent quotation whose validity window has lapsed. */
+    function isEffectivelyExpired(q) {
+        return q && q.status === "sent" && isPastDate(q.valid_until);
+    }
+
+    /** A small "Expired" flag node, or null when the quotation is still valid. */
+    function expiryFlag(q) {
+        if (!isEffectivelyExpired(q)) return null;
+        var badge = G.textEl("span", "status-badge status-badge--q-expired admin-expiry-flag", "Expired");
+        badge.title = "Validity has passed — the customer can no longer respond.";
+        return badge;
+    }
+
+    /** "<date> <flag?>" cell/row value that keeps the date as the primary text. */
+    function validUntilNode(q) {
+        var wrap = document.createElement("span");
+        wrap.className = "admin-valid-until";
+        wrap.appendChild(G.textEl("span", "", G.formatDate(q.valid_until)));
+        var flag = expiryFlag(q);
+        if (flag) {
+            wrap.appendChild(document.createTextNode(" "));
+            wrap.appendChild(flag);
+        }
+        return wrap;
+    }
+
     /* V4-PB: premises-type labels (mirror the backend ORG_TYPES domain). */
     function orgTypeLabel(orgType) {
         var labels = {
@@ -158,7 +203,8 @@
 
             var tdTotal = G.textEl("td", "", "₹ " + paiseToRupees(q.total_paise) + " " + (q.currency || "INR"));
             var tdIssued = G.textEl("td", "", G.formatDate(q.issue_date));
-            var tdValid = G.textEl("td", "", G.formatDate(q.valid_until));
+            var tdValid = document.createElement("td");
+            tdValid.appendChild(validUntilNode(q));
 
             var tdAction = document.createElement("td");
             var viewBtn = G.textEl("button", "admin-btn admin-btn--small", "View");
@@ -503,7 +549,15 @@
         dl.appendChild(detailRow("Status", statusBadge(q.status)));
         dl.appendChild(detailRow("Lifecycle", lifecycleNode(q.status)));
         dl.appendChild(detailRow("Issued", G.formatDate(q.issue_date)));
-        dl.appendChild(detailRow("Valid until", G.formatDate(q.valid_until)));
+        dl.appendChild(detailRow("Valid until", validUntilNode(q)));
+        if (isEffectivelyExpired(q)) {
+            dl.appendChild(
+                detailRow(
+                    "Expiry",
+                    "Validity has passed — the customer can no longer accept or reject this quotation. Record it as expired or send a fresh quotation."
+                )
+            );
+        }
 
         // Customer information — read from the linked booking by the server.
         if (q.booking) {
@@ -1212,6 +1266,20 @@
         els.printFrame = document.getElementById("print-frame");
     }
 
+    /* ---------- Phase G1: booking → quotation handoff ----------
+       `quotations.html?bookingId=<id>` opens the create form with the booking
+       pre-filled. Prefill is convenience only: the server still validates the
+       booking on create, so a hand-edited id cannot bypass any check. */
+    function prefillFromQuery() {
+        var bookingId = G.bookingIdFromQuery();
+        if (!bookingId) return false;
+        openCreate();
+        if (els.bookingIdInput) els.bookingIdInput.value = String(bookingId);
+        var firstDesc = els.itemsContainer && els.itemsContainer.querySelector(".quote-item-description");
+        if (firstDesc) firstDesc.focus();
+        return true;
+    }
+
     function init() {
         G.requireAuth();
         cacheElements();
@@ -1271,6 +1339,7 @@
         }
 
         loadQuotations();
+        prefillFromQuery();
     }
 
     if (document.readyState === "loading") {

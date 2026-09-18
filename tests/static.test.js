@@ -234,18 +234,32 @@ test("logo assets exist", () => {
         "images/logo/gargi-mark-flat.svg",
         "images/logo/gargi-logo-horizontal.svg",
         "images/logo/gargi-logo-horizontal-dark.svg",
+        "images/logo/gargilogo.jpeg",
         "favicon.svg",
     ]) {
         if (!exists(f)) throw new Error("missing " + f);
     }
 });
-test("all pages reference the symbol mark and splash markup", () => {
+test("all pages use the official logo in header and footer", () => {
     for (const page of pages) {
         const html = read(page);
-        if (!html.includes('src="images/logo/gargi-mark.svg"')) throw new Error(page + " missing brand mark");
+        if (!html.includes('src="images/logo/gargilogo.jpeg"')) throw new Error(page + " missing official logo");
         if (!html.includes('id="gpc-splash"')) throw new Error(page + " missing splash");
         if (!html.includes("Safe Spaces")) throw new Error(page + " missing tagline");
     }
+});
+test("official logo has descriptive alt text and keeps its aspect ratio", () => {
+    for (const page of pages) {
+        const html = read(page);
+        const official = html.match(/<img[^>]*gargilogo\.jpeg[^>]*>/g) || [];
+        if (official.length < 2) throw new Error(page + " expected logo in header + footer");
+        for (const tag of official) {
+            if (!tag.includes('alt="Gargi Pest Controls"')) throw new Error(page + " logo alt text missing");
+        }
+    }
+    const css = read("css/style.css");
+    if (!css.includes(".brand__logo--official")) throw new Error("official logo class missing");
+    if (!/\.brand__logo--official[\s\S]{0,200}object-fit:\s*contain/.test(css)) throw new Error("object-fit: contain missing (aspect ratio)");
 });
 test("favicon uses the G+house symbol (not the old shield)", () => {
     const fav = read("favicon.svg");

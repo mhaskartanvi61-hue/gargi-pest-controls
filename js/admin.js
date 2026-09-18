@@ -209,6 +209,24 @@
         return d.getFullYear() + "-" + pad2(d.getMonth() + 1) + "-" + pad2(d.getDate());
     }
 
+    /**
+     * Phase G1/G5: read an optional `?bookingId=<id>` handoff parameter.
+     * Returns a positive integer, or null when absent/invalid. This is a
+     * convenience prefill only — the backend still validates the booking on
+     * the create call, so a forged value can never bypass server checks.
+     */
+    function bookingIdFromQuery(search) {
+        try {
+            var params = new URLSearchParams(search === undefined ? window.location.search : search);
+            var raw = params.get("bookingId");
+            if (!raw) return null;
+            var n = Number(raw);
+            return Number.isInteger(n) && n > 0 ? n : null;
+        } catch (e) {
+            return null;
+        }
+    }
+
     function formatDateTime(iso) {
         if (!iso) return "—";
         var d = new Date(iso);
@@ -249,5 +267,6 @@
         timeSlotLabel: timeSlotLabel,
         formatDate: formatDate,
         formatDateTime: formatDateTime,
+        bookingIdFromQuery: bookingIdFromQuery,
     };
 })();

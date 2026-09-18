@@ -101,6 +101,7 @@ function serializeReminder(row) {
     return {
         id: row.id,
         occurrenceId: row.occurrence_id,
+        quotationId: row.quotation_id,
         bookingId: row.booking_id,
         reminderType: row.reminder_type,
         reminderDate: serializeDate(row.reminder_date),
@@ -403,6 +404,7 @@ function createServicePlanService({
         upcomingDays = 7,
         overdueDays = 3,
         planExpiringDays = 30,
+        quoteReminderDays = 3,
     } = {}) {
         const windows = [];
 
@@ -465,6 +467,52 @@ function createServicePlanService({
             }
         }
 
+        // Phase G4: quotation reminders. Window anchors on the quotation's
+        // valid_until date, so each quotation yields at most one row per
+        // reminder type for a given validity window.
+        //   QUOTE_REMINDER         — a SENT quotation nearing (or past) expiry
+        //                            and still awaiting a customer response.
+        //   QUOTE_PAYMENT_REMINDER — an ACCEPTED quotation with no paid
+        //                            payment, while its validity still holds.
+        const quoteWindows = [];
+        const pendingQuotes = await query(
+            `SELECT q.id, q.booking_id, q.valid_until
+             FROM quotations q
+             WHERE q.status = 'sent'
+               AND q.valid_until IS NOT NULL
+               AND q.valid_until <= ($1::date + $2::int)`,
+            [today, quoteReminderDays]
+        );
+        for (const q of pendingQuotes.rows) {
+            quoteWindows.push({
+                quotationId: q.id,
+                bookingId: q.booking_id,
+                reminderType: "QUOTE_REMINDER",
+                reminderDate: serializeDate(q.valid_until),
+            });
+        }
+
+        const unpaidQuotes = await query(
+            `SELECT q.id, q.booking_id, q.valid_until
+             FROM quotations q
+             WHERE q.status = 'accepted'
+               AND q.valid_until IS NOT NULL
+               AND q.valid_until >= $1::date
+               AND NOT EXISTS (
+                   SELECT 1 FROM payments p
+                   WHERE p.quotation_id = q.id AND p.status = 'paid'
+               )`,
+            [today]
+        );
+        for (const q of unpaidQuotes.rows) {
+            quoteWindows.push({
+                quotationId: q.id,
+                bookingId: q.booking_id,
+                reminderType: "QUOTE_PAYMENT_REMINDER",
+                reminderDate: serializeDate(q.valid_until),
+            });
+        }
+
         let enqueued = 0;
         for (const w of windows) {
             // PLAN_RENEWAL/PLAN_EXPIRING have no occurrence; anchor the
@@ -522,7 +570,46 @@ function createServicePlanService({
             }
         }
 
-        return { windows: windows.length, enqueued };
+        // Phase G4: quotation reminders — the SAME idempotent claim pattern,
+        // backed by the partial quotation window (occurrence_id is NULL).
+        for (const w of quoteWindows) {
+            const claimed = await query(
+                `INSERT INTO service_reminders
+                    (occurrence_id, quotation_id, booking_id, reminder_type, reminder_date, status)
+                 VALUES (NULL, $1, $2, $3, $4::date, 'pending')
+                 ON CONFLICT (quotation_id, reminder_type, reminder_date)
+                    WHERE quotation_id IS NOT NULL DO NOTHING
+                 RETURNING id`,
+                [w.quotationId, w.bookingId, w.reminderType, w.reminderDate]
+            );
+            if (claimed.rows.length === 0) continue; // already handled — skip
+
+            try {
+                const booking = await query(
+                    "SELECT email FROM bookings WHERE id = $1",
+                    [w.bookingId]
+                );
+                const email = (booking.rows[0] && booking.rows[0].email) || "";
+                notifications({
+                    bookingId: w.bookingId,
+                    type: w.reminderType,
+                    recipient: email,
+                });
+                await query(
+                    "UPDATE service_reminders SET status = 'sent', sent_at = now() WHERE id = $1",
+                    [claimed.rows[0].id]
+                );
+                enqueued++;
+            } catch (err) {
+                await query(
+                    "UPDATE service_reminders SET status = 'failed' WHERE id = $1",
+                    [claimed.rows[0].id]
+                );
+                console.error(`[reminder] enqueue failed (${w.reminderType}): ${err.message}`);
+            }
+        }
+
+        return { windows: windows.length + quoteWindows.length, enqueued };
     }
 
     /** Reminders for admin visibility. */
@@ -537,7 +624,7 @@ function createServicePlanService({
         params.push(limit, offset);
 
         const result = await query(
-            `SELECT r.id, r.occurrence_id, r.booking_id, r.reminder_type,
+            `SELECT r.id, r.occurrence_id, r.quotation_id, r.booking_id, r.reminder_type,
                     r.reminder_date, r.sent_at, r.status, r.created_at
              FROM service_reminders r
              ${where}

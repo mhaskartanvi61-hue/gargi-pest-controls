@@ -85,6 +85,9 @@ d(beforeAll, async () => {
                 await query("DELETE FROM invoices WHERE booking_id = $1", [row.id]);
                 await query("DELETE FROM payments WHERE booking_id = $1", [row.id]);
                 await query("DELETE FROM quotations WHERE booking_id = $1", [row.id]);
+                // Service plans RESTRICT their booking too (occurrences and
+                // reminders cascade from the plan).
+                await query("DELETE FROM service_plans WHERE booking_id = $1", [row.id]);
                 await query("DELETE FROM bookings WHERE id = $1", [row.id]);
             }
         }

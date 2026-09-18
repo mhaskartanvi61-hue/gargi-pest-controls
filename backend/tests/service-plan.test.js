@@ -446,6 +446,129 @@ describe("reminder sweep", () => {
     });
 });
 
+/* ---------- Phase G4 quotation reminders ---------- */
+
+describe("quotation reminder sweep", () => {
+    function makeQuotationReminderDb({ quotations = [], payments = [] } = {}) {
+        const reminders = [];
+        const query = vi.fn().mockImplementation(async (sql, params = []) => {
+            if (sql.includes("FROM quotations q") && sql.includes("q.status = 'sent'")) {
+                const [today, days] = params;
+                const limit = addDays(today, days);
+                return {
+                    rows: quotations
+                        .filter((q) => q.status === "sent" && q.valid_until <= limit)
+                        .map((q) => ({ id: q.id, booking_id: q.booking_id, valid_until: q.valid_until })),
+                };
+            }
+            if (sql.includes("FROM quotations q") && sql.includes("q.status = 'accepted'")) {
+                const [today] = params;
+                return {
+                    rows: quotations
+                        .filter(
+                            (q) =>
+                                q.status === "accepted" &&
+                                q.valid_until >= today &&
+                                !payments.some((p) => p.quotation_id === q.id && p.status === "paid")
+                        )
+                        .map((q) => ({ id: q.id, booking_id: q.booking_id, valid_until: q.valid_until })),
+                };
+            }
+            if (sql.includes("SELECT email FROM bookings WHERE id")) {
+                return { rows: [{ email: "quote-reminder@example.com" }] };
+            }
+            if (sql.includes("INSERT INTO service_reminders")) {
+                const [quotationId, bookingId, reminderType, reminderDate] = params;
+                const dup = reminders.find(
+                    (r) =>
+                        r.quotation_id === quotationId &&
+                        r.reminder_type === reminderType &&
+                        r.reminder_date === reminderDate
+                );
+                if (dup) return { rows: [] };
+                const row = {
+                    id: reminders.length + 1,
+                    occurrence_id: null,
+                    quotation_id: quotationId,
+                    booking_id: bookingId,
+                    reminder_type: reminderType,
+                    reminder_date: reminderDate,
+                    status: "pending",
+                    sent_at: null,
+                };
+                reminders.push(row);
+                return { rows: [row] };
+            }
+            if (sql.includes("UPDATE service_reminders SET status = 'sent'")) {
+                const r = reminders.find((x) => x.id === params[0]);
+                if (r) r.status = "sent";
+                return { rows: [] };
+            }
+            if (sql.includes("UPDATE service_reminders SET status = 'failed'")) {
+                const r = reminders.find((x) => x.id === params[0]);
+                if (r) r.status = "failed";
+                return { rows: [] };
+            }
+            return { rows: [] };
+        });
+        return { query, reminders };
+    }
+
+    it("enqueues a QUOTE_REMINDER for a sent quotation nearing expiry, exactly once", async () => {
+        const notifications = vi.fn();
+        const db = makeQuotationReminderDb({
+            quotations: [
+                { id: 5, booking_id: 7, status: "sent", valid_until: "2026-09-16" },
+            ],
+        });
+        const svc = createServicePlanService({ query: db.query, notifications });
+
+        const first = await svc.runReminderSweep({ today: "2026-09-14" });
+        expect(first.enqueued).toBe(1);
+        expect(notifications).toHaveBeenCalledWith(
+            expect.objectContaining({ bookingId: 7, type: "QUOTE_REMINDER" })
+        );
+
+        const second = await svc.runReminderSweep({ today: "2026-09-14" });
+        expect(second.enqueued).toBe(0);
+        expect(db.reminders).toHaveLength(1);
+        expect(db.reminders[0].quotation_id).toBe(5);
+        expect(db.reminders[0].occurrence_id).toBeNull();
+    });
+
+    it("enqueues a QUOTE_PAYMENT_REMINDER for an accepted unpaid quotation, and never once paid", async () => {
+        const notifications = vi.fn();
+        const db = makeQuotationReminderDb({
+            quotations: [
+                { id: 9, booking_id: 3, status: "accepted", valid_until: "2026-10-10" },
+            ],
+            payments: [],
+        });
+        const svc = createServicePlanService({ query: db.query, notifications });
+
+        const result = await svc.runReminderSweep({ today: "2026-09-14" });
+        expect(result.enqueued).toBe(1);
+        expect(notifications).toHaveBeenCalledWith(
+            expect.objectContaining({ bookingId: 3, type: "QUOTE_PAYMENT_REMINDER" })
+        );
+    });
+
+    it("does not remind for a paid accepted quotation", async () => {
+        const notifications = vi.fn();
+        const db = makeQuotationReminderDb({
+            quotations: [
+                { id: 9, booking_id: 3, status: "accepted", valid_until: "2026-10-10" },
+            ],
+            payments: [{ quotation_id: 9, status: "paid" }],
+        });
+        const svc = createServicePlanService({ query: db.query, notifications });
+
+        const result = await svc.runReminderSweep({ today: "2026-09-14" });
+        expect(result.enqueued).toBe(0);
+        expect(db.reminders).toHaveLength(0);
+    });
+});
+
 /* ---------- HTTP layer ---------- */
 
 describe("service plan HTTP API", () => {
@@ -583,5 +706,28 @@ describe("migration 014 expectations", () => {
         expect(sql).toMatch(/DROP TABLE IF EXISTS service_occurrences/);
         expect(sql).toMatch(/DROP TABLE IF EXISTS service_plans/);
         expect(sql).toMatch(/DROP SEQUENCE IF EXISTS service_plan_number_seq/);
+    });
+});
+
+/* ---------- migration 017 shape (Phase G4) ---------- */
+
+describe("migration 017 expectations", () => {
+    it("extends the reminder ledger with a quotation anchor + widened type domains", async () => {
+        const fs = await import("node:fs");
+        const sql = fs.readFileSync("src/db/migrations/017_quotation_reminders.sql", "utf8");
+        expect(sql).toMatch(/quotation_id BIGINT/);
+        expect(sql).toMatch(/DROP NOT NULL/);
+        expect(sql).toMatch(/uq_service_reminders_quotation_window/);
+        expect(sql).toMatch(/service_reminders_anchor_check/);
+        expect(sql).toMatch(/QUOTE_REMINDER/);
+        expect(sql).toMatch(/QUOTE_PAYMENT_REMINDER/);
+    });
+
+    it("rollback 017 is guarded and restores the occurrence-only shape", async () => {
+        const fs = await import("node:fs");
+        const sql = fs.readFileSync("src/db/migrations/rollback/017_quotation_reminders.sql", "utf8");
+        expect(sql).toMatch(/GUARD:/);
+        expect(sql).toMatch(/ALTER COLUMN occurrence_id SET NOT NULL/);
+        expect(sql).toMatch(/DROP COLUMN IF EXISTS quotation_id/);
     });
 });

@@ -609,6 +609,18 @@
         els.logoutBtn = document.getElementById("logout-btn");
     }
 
+    /* ---------- Phase G5: booking → service-plan handoff ----------
+       `plans.html?bookingId=<id>` pre-fills the create form's booking field.
+       Convenience only — the server validates the booking on create. */
+    function prefillFromQuery() {
+        var bookingId = G.bookingIdFromQuery();
+        if (!bookingId) return false;
+        if (els.planBookingId) els.planBookingId.value = String(bookingId);
+        var panel = document.getElementById("plan-create-panel");
+        if (panel && panel.scrollIntoView) panel.scrollIntoView();
+        return true;
+    }
+
     function init() {
         G.requireAuth();
         cacheElements();
@@ -676,6 +688,7 @@
         setDetailVisible("empty");
         loadSummary();
         loadPlans();
+        prefillFromQuery();
     }
 
     if (document.readyState === "loading") {

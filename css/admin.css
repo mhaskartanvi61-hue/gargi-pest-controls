@@ -924,6 +924,40 @@ a {
     padding-left: 1.1rem;
 }
 
+/* Phase G2: at-a-glance workflow summary (quote → payment → invoice → plan). */
+.admin-workflow {
+    margin: 0;
+    display: grid;
+    gap: 0.15rem;
+}
+
+.admin-workflow__row {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.admin-workflow__row dt {
+    font-weight: 600;
+}
+
+.admin-workflow__row dd {
+    margin: 0;
+    text-align: right;
+}
+
+/* Phase G3: quotation expiry indicator (text + badge, never colour-only). */
+.admin-valid-until {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 0.3rem;
+}
+
+.admin-expiry-flag {
+    margin-left: 0.15rem;
+}
+
 .admin-print-frame {
     position: fixed;
     width: 0;

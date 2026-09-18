@@ -754,6 +754,92 @@ test("admin-plans.js: expiry pass + reminder sweep actions present (idempotent s
     if (!js.includes("Re-running cannot duplicate")) throw new Error("idempotency messaging missing");
 });
 
+/* ============================================================
+   Phase G — handoff, workflow visibility, expiry, reminders, logo
+   ============================================================ */
+
+console.log("== Phase G1: booking → quotation handoff ==");
+test("admin.js: shared bookingId query helper exists", () => {
+    const js = read("js/admin.js");
+    if (!js.includes("function bookingIdFromQuery")) throw new Error("helper missing");
+    if (!js.includes("bookingIdFromQuery: bookingIdFromQuery")) throw new Error("helper not exported");
+});
+test("admin-quotations.js: ?bookingId prefill opens the create form", () => {
+    const js = read("js/admin-quotations.js");
+    if (!js.includes("prefillFromQuery")) throw new Error("prefill missing");
+    if (!js.includes("G.bookingIdFromQuery()")) throw new Error("query helper not used");
+    if (!js.includes("prefillFromQuery();")) throw new Error("prefill not wired into init");
+});
+
+console.log("== Phase G2: booking detail workflow visibility ==");
+test("dashboard JS: renders workflow + invoices + service plans", () => {
+    const dash = read("js/admin-dashboard.js");
+    for (const f of ["Workflow", "Invoices", "Service plans", "No invoices yet", "No service plans yet"]) {
+        if (!dash.includes('"' + f + '"')) throw new Error("missing workflow field " + f);
+    }
+    if (!dash.includes("workflowSummaryNode")) throw new Error("workflow summary missing");
+    if (!dash.includes("invoicesNode")) throw new Error("invoices node missing");
+    if (!dash.includes("servicePlansNode")) throw new Error("service plans node missing");
+});
+test("admin.css: workflow styles exist", () => {
+    if (!adminCss.includes(".admin-workflow")) throw new Error(".admin-workflow missing");
+    if (!adminCss.includes(".admin-workflow__row")) throw new Error(".admin-workflow__row missing");
+});
+
+console.log("== Phase G3: quotation expiry visibility (admin) ==");
+test("admin-quotations.js: sent-but-lapsed quotations are flagged", () => {
+    const js = read("js/admin-quotations.js");
+    if (!js.includes("isEffectivelyExpired")) throw new Error("expiry helper missing");
+    if (!js.includes("expiryFlag")) throw new Error("expiry flag missing");
+    if (!js.includes("can no longer accept or reject")) throw new Error("expiry explanation missing");
+});
+test("admin.css: expiry flag style exists", () => {
+    if (!adminCss.includes(".admin-expiry-flag")) throw new Error(".admin-expiry-flag missing");
+});
+test("customer quotation expiry remains server-enforced (no weakening)", () => {
+    const svc = read("backend/src/services/customer-quotation.service.js");
+    if (!svc.includes("isExpiredRow")) throw new Error("server expiry check missing");
+    if (!svc.includes("QUOTATION_EXPIRED")) throw new Error("expired response code missing");
+});
+
+console.log("== Phase G4: idempotent quotation reminders ==");
+test("migration 017 exists and extends the reminder ledger", () => {
+    if (!exists("backend/src/db/migrations/017_quotation_reminders.sql")) throw new Error("migration missing");
+    if (!exists("backend/src/db/migrations/rollback/017_quotation_reminders.sql")) throw new Error("rollback missing");
+    const sql = read("backend/src/db/migrations/017_quotation_reminders.sql");
+    for (const frag of ["uq_service_reminders_quotation_window", "service_reminders_anchor_check", "QUOTE_REMINDER", "QUOTE_PAYMENT_REMINDER"]) {
+        if (!sql.includes(frag)) throw new Error("missing " + frag);
+    }
+});
+test("reminder sweep covers pending/unpaid quotations idempotently", () => {
+    const svc = read("backend/src/services/service-plan.service.js");
+    if (!svc.includes("QUOTE_REMINDER")) throw new Error("pending quotation reminder missing");
+    if (!svc.includes("QUOTE_PAYMENT_REMINDER")) throw new Error("unpaid quotation reminder missing");
+    if (!svc.includes("ON CONFLICT (quotation_id, reminder_type, reminder_date)")) throw new Error("quotation idempotency claim missing");
+});
+test("notification service supports the quotation reminder events", () => {
+    const notif = read("backend/src/services/notification.service.js");
+    if (!notif.includes("QUOTE_REMINDER")) throw new Error("QUOTE_REMINDER missing");
+    if (!notif.includes("QUOTE_PAYMENT_REMINDER")) throw new Error("QUOTE_PAYMENT_REMINDER missing");
+});
+
+console.log("== Phase G5: booking → service-plan handoff ==");
+test("admin-plans.js: ?bookingId prefill fills the create form", () => {
+    const js = read("js/admin-plans.js");
+    if (!js.includes("prefillFromQuery")) throw new Error("prefill missing");
+    if (!js.includes("G.bookingIdFromQuery()")) throw new Error("query helper not used");
+    if (!js.includes("els.planBookingId.value = String(bookingId)")) throw new Error("booking id not prefilled");
+});
+
+console.log("== Phase G6: official logo consistency ==");
+test("every admin page uses only the official logo asset", () => {
+    for (const f of ["admin/login.html", "admin/index.html", "admin/quotations.html", "admin/invoices.html", "admin/plans.html"]) {
+        const html = read(f);
+        if (!html.includes("../images/logo/gargilogo.jpeg")) throw new Error(f + " missing official logo");
+        if (/gargi-mark\.svg|gargi-logo-horizontal/.test(html)) throw new Error(f + " uses a non-official logo variant");
+    }
+});
+
 console.log("\n" + passed + " passed, " + failed + " failed");
 if (failures.length) {
     console.log("FAILURES:\n" + failures.join("\n"));
