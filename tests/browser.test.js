@@ -338,6 +338,52 @@ async function main() {
                         residentialStrips.orgContact === undefined,
                         JSON.stringify(residentialStrips));
 
+                    /* Phase B+: mode-specific property detail */
+                    const modeExtras = JSON.parse(await evaluate(
+                        "(function(){var row=document.getElementById('property-type-row');" +
+                        "document.getElementById('mode-residential').click();" +
+                        "var resHidden=row.hidden;" +
+                        "document.getElementById('mode-commercial').click();" +
+                        "var comHidden=row.hidden;" +
+                        "var units=!!document.getElementById('unitsCount');" +
+                        "document.getElementById('mode-residential').click();" +
+                        "return JSON.stringify({resHidden:resHidden,comHidden:comHidden,units:units});})()"
+                    ));
+                    test("form: property-type row shows for residential, hides for commercial; units field exists",
+                        modeExtras.resHidden === false && modeExtras.comHidden === true && modeExtras.units === true,
+                        JSON.stringify(modeExtras));
+
+                    const commercialUnitsPayload = JSON.parse(await evaluate(
+                        "(async function(){var f=document.getElementById('enquiry-form');" +
+                        "window.fetch=function(u,o){window.__lastBody=JSON.parse(o.body);return Promise.resolve({ok:true,status:201,json:function(){return Promise.resolve({success:true,message:'ok',booking:{id:8,status:'pending'}});}});};" +
+                        FILL_COMMERCIAL +
+                        "document.getElementById('unitsCount').value='48';" +
+                        "f.requestSubmit();" +
+                        "await new Promise(function(r){setTimeout(r,150);});" +
+                        "var b=window.__lastBody||{};" +
+                        "return JSON.stringify({mode:b.mode,units:b.unitsCount,prop:b.propertyType});})()"
+                    ));
+                    test("form: commercial submit carries units count, never property type",
+                        commercialUnitsPayload.mode === "commercial" && Number(commercialUnitsPayload.units) === 48 &&
+                        commercialUnitsPayload.prop === undefined,
+                        JSON.stringify(commercialUnitsPayload));
+
+                    const residentialPropertyPayload = JSON.parse(await evaluate(
+                        "(async function(){var f=document.getElementById('enquiry-form');" +
+                        "window.fetch=function(u,o){window.__lastBody=JSON.parse(o.body);return Promise.resolve({ok:true,status:201,json:function(){return Promise.resolve({success:true,message:'ok',booking:{id:10,status:'pending'}});}});};" +
+                        FILL_COMMERCIAL +
+                        "document.getElementById('mode-residential').click();" +
+                        "document.getElementById('propertyType').value='2bhk';" +
+                        "f.requestSubmit();" +
+                        "await new Promise(function(r){setTimeout(r,150);});" +
+                        "var b=window.__lastBody||{};" +
+                        "return JSON.stringify({mode:b.mode,prop:b.propertyType,units:b.unitsCount});})()"
+                    ));
+                    test("form: residential submit carries property type, never units count",
+                        residentialPropertyPayload.mode === "residential" &&
+                        residentialPropertyPayload.prop === "2bhk" && residentialPropertyPayload.units === undefined,
+                        JSON.stringify(residentialPropertyPayload));
+
                     const faq = JSON.parse(await evaluate(
                         "(function(){var btn=document.querySelector('.faq-item__q');" +
                         "var panel=document.getElementById(btn.getAttribute('aria-controls'));" +

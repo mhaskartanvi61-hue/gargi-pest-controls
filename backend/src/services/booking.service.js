@@ -17,8 +17,8 @@ const INSERT_SQL = `
     INSERT INTO bookings
         (name, phone, email, service, service_id, address, locality, city, pincode,
          preferred_date, preferred_time, message, booking_mode, org_name,
-         org_contact_name, org_type)
-    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+         org_contact_name, org_type, property_type, units_count)
+    VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
     RETURNING id, created_at
 `;
 
@@ -66,6 +66,12 @@ function createBookingService({
                 data.orgName || null,
                 data.orgContactName || null,
                 data.orgType || null,
+                // Phase B+: optional mode-specific property detail (NULL when
+                // absent — legacy and mode-less clients keep working).
+                data.propertyType || null,
+                data.unitsCount === undefined || data.unitsCount === null || data.unitsCount === ""
+                    ? null
+                    : data.unitsCount,
             ]
         );
 

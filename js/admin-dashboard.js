@@ -459,6 +459,11 @@
             if (b.org_name) dl.appendChild(detailRow("Organization / Building / Society", b.org_name));
             if (b.org_type) dl.appendChild(detailRow("Premises type", orgTypeLabel(b.org_type)));
             if (b.org_contact_name) dl.appendChild(detailRow("Contact person", b.org_contact_name));
+            // Phase B+: approximate scope of a commercial property.
+            if (b.units_count) dl.appendChild(detailRow("Premises / units", b.units_count));
+        } else if (b.property_type) {
+            // Phase B+: residential property type (Home / Bungalow only).
+            dl.appendChild(detailRow("Property type", propertyTypeLabel(b.property_type)));
         }
         dl.appendChild(detailRow("Customer name", b.name));
         dl.appendChild(detailRow("Phone", b.phone));
@@ -751,6 +756,19 @@
     function formatPaise(paise) {
         if (typeof paise !== "number" || isNaN(paise)) return "—";
         return (paise / 100).toFixed(2);
+    }
+
+    /* Phase B+: residential property-type labels (mirror PROPERTY_TYPES). */
+    function propertyTypeLabel(propertyType) {
+        var labels = {
+            "1rk": "1 RK",
+            "1bhk": "1 BHK",
+            "2bhk": "2 BHK",
+            "3bhk": "3 BHK",
+            bungalow: "Bungalow",
+            other: "Other",
+        };
+        return labels[propertyType] || (propertyType ? String(propertyType) : "—");
     }
 
     /* V4-PB: premises-type labels (mirror the backend ORG_TYPES domain). */

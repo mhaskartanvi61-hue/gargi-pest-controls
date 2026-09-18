@@ -153,6 +153,22 @@ test("booking form has the two booking modes (V4-PB)", () => {
     if (!contact.includes('value="commercial"')) throw new Error("missing commercial mode");
     if (!contact.includes('id="org-fieldset"')) throw new Error("missing org fieldset");
 });
+test("booking form: residential property type + commercial units (Phase B extras)", () => {
+    if (!contact.includes('id="property-type-row"')) throw new Error("missing property-type row");
+    if (!contact.includes('id="propertyType"')) throw new Error("missing property type field");
+    if (!contact.includes('for="propertyType"')) throw new Error("missing property type label");
+    for (const t of ["1rk", "1bhk", "2bhk", "3bhk", "bungalow", "other"]) {
+        if (!contact.includes('value="' + t + '"')) throw new Error("missing property option " + t);
+    }
+    if (!contact.includes('id="unitsCount"')) throw new Error("missing units count field");
+    if (!contact.includes('for="unitsCount"')) throw new Error("missing units count label");
+});
+test("script.js: mode-specific property fields are shown/stripped correctly", () => {
+    const js = read("js/script.js");
+    if (!js.includes("propertyTypeRow")) throw new Error("property-type row toggle missing");
+    if (!js.includes("delete data.unitsCount")) throw new Error("units must be stripped for residential");
+    if (!js.includes("delete data.propertyType")) throw new Error("property type must be stripped for commercial");
+});
 test("address-first availability messaging present", () => {
     if (!contact.includes("Enter your complete service address so we can determine service availability")) throw new Error("missing hint");
 });

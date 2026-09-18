@@ -132,6 +132,24 @@
                                 </div>
                             </div>
                             <p class="field-error" id="mode-error"></p>
+
+                            <!-- Phase B+: residential property type (shown only for Home / Bungalow). -->
+                            <div class="form-grid" id="property-type-row">
+                                <div class="form-field">
+                                    <label for="propertyType">Property Type</label>
+                                    <select id="propertyType" name="propertyType">
+                                        <option value="">Select property type…</option>
+                                        <option value="1rk">1 RK</option>
+                                        <option value="1bhk">1 BHK</option>
+                                        <option value="2bhk">2 BHK</option>
+                                        <option value="3bhk">3 BHK</option>
+                                        <option value="bungalow">Bungalow</option>
+                                        <option value="other">Other</option>
+                                    </select>
+                                    <small class="field-hint">Optional — helps us prepare the right quotation.</small>
+                                    <p class="field-error" id="propertyType-error"></p>
+                                </div>
+                            </div>
                         </fieldset>
 
                         <fieldset class="form-fieldset" id="org-fieldset" hidden>
@@ -161,6 +179,13 @@
                                     <input type="text" id="orgContactName" name="orgContactName" autocomplete="name">
                                     <small class="field-hint">Optional — leave blank if the person named above is the contact.</small>
                                     <p class="field-error" id="orgContactName-error"></p>
+                                </div>
+                                <!-- Phase B+: approximate scope of the commercial property. -->
+                                <div class="form-field">
+                                    <label for="unitsCount">Number of premises / units</label>
+                                    <input type="number" id="unitsCount" name="unitsCount" min="1" max="10000" step="1" inputmode="numeric">
+                                    <small class="field-hint">Optional — approximate number of flats, units or covered areas.</small>
+                                    <p class="field-error" id="unitsCount-error"></p>
                                 </div>
                             </div>
                         </fieldset>

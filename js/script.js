@@ -193,6 +193,21 @@
             return /[A-Za-z\u00C0-\u024F]/.test(value.trim())
                 ? ""
                 : "Please enter the contact person's name.";
+        },
+        // Phase B+: optional residential property type (Home / Bungalow).
+        propertyType: function (value) {
+            if (value === "") return "";
+            return ["1rk", "1bhk", "2bhk", "3bhk", "bungalow", "other"].indexOf(value) !== -1
+                ? ""
+                : "Please select a valid property type.";
+        },
+        // Phase B+: optional count of premises/units (commercial only).
+        unitsCount: function (value) {
+            if (value === "") return "";
+            var n = Number(value);
+            return Number.isInteger(n) && n >= 1 && n <= 10000
+                ? ""
+                : "Enter a whole number between 1 and 10000.";
         }
     };
 
@@ -274,6 +289,8 @@
            commercial bookings; residential submissions never carry
            organization fields, exactly matching the backend schema rules. */
         var orgFieldset = document.getElementById("org-fieldset");
+        // Phase B+: residential property-type row (Home / Bungalow only).
+        var propertyTypeRow = document.getElementById("property-type-row");
 
         function selectedMode() {
             var checked = form.querySelector('input[name="mode"]:checked');
@@ -281,7 +298,9 @@
         }
 
         function updateModeUI() {
-            if (orgFieldset) orgFieldset.hidden = selectedMode() !== "commercial";
+            var isCommercial = selectedMode() === "commercial";
+            if (orgFieldset) orgFieldset.hidden = !isCommercial;
+            if (propertyTypeRow) propertyTypeRow.hidden = isCommercial;
         }
 
         function isOrgField(field) {
@@ -423,10 +442,18 @@
                 delete data.orgType;
                 delete data.orgName;
                 delete data.orgContactName;
+                // Phase B+: units count is commercial-only.
+                delete data.unitsCount;
             } else {
+                // Phase B+: residential property type is Home/Bungalow-only.
+                delete data.propertyType;
                 // Optional contact person: an empty value stays absent.
                 if (!data.orgContactName) delete data.orgContactName;
+                // Optional units count: an empty value stays absent.
+                if (!data.unitsCount) delete data.unitsCount;
             }
+            // Optional residential property type: an empty selection stays absent.
+            if (!data.propertyType) delete data.propertyType;
 
             var submitBtn = form.querySelector('button[type="submit"]');
             var btnLabel = submitBtn ? submitBtn.textContent : "";

@@ -58,6 +58,7 @@ const BOOKING_COLUMNS = `
     b.message, b.status, b.confirmed_date, b.confirmed_time, b.admin_notes,
     b.assigned_to, b.service_started_at, b.service_completed_at,
     b.booking_mode, b.org_name, b.org_contact_name, b.org_type,
+    b.property_type, b.units_count,
     b.created_at, b.updated_at
 `;
 
@@ -68,6 +69,7 @@ const BOOKING_RETURN_COLUMNS = `
     message, status, confirmed_date, confirmed_time, admin_notes,
     assigned_to, service_started_at, service_completed_at,
     booking_mode, org_name, org_contact_name, org_type,
+    property_type, units_count,
     created_at, updated_at
 `;
 

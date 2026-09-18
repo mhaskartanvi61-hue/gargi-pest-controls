@@ -111,6 +111,31 @@ const bookingModeSchema = z
 
 const ORG_TYPES = ["building", "society", "school", "company", "other"];
 
+// Phase B+: optional residential property type (Home / Bungalow bookings).
+// Commercial premises type is modelled separately by ORG_TYPES above.
+const PROPERTY_TYPES = ["1rk", "1bhk", "2bhk", "3bhk", "bungalow", "other"];
+
+const propertyTypeSchema = z.preprocess(
+    (v) => (v === "" ? null : v),
+    z
+        .enum(PROPERTY_TYPES, {
+            message: "Please select a valid property type.",
+        })
+        .nullish()
+);
+
+// Phase B+: approximate number of premises / units / areas for commercial
+// bookings. Optional; bounded as a sanity guard (DB CHECK mirrors 1..10000).
+const unitsCountSchema = z.preprocess(
+    (v) => (v === "" ? null : v),
+    z.coerce
+        .number({ message: "Please enter a valid number of premises/units." })
+        .int("Please enter a whole number of premises/units.")
+        .min(1, "Number of premises/units must be at least 1.")
+        .max(10000, "Number of premises/units is too large.")
+        .nullish()
+);
+
 const orgTypeSchema = z
     .enum(ORG_TYPES, {
         message: "Please select the type of premises.",
@@ -157,6 +182,9 @@ const bookingCreateSchema = z
         orgType: orgTypeSchema,
         orgName: orgNameSchema,
         orgContactName: orgContactNameSchema,
+        // Phase B+: optional property detail (mode-specific).
+        propertyType: propertyTypeSchema,
+        unitsCount: unitsCountSchema,
     })
     // V4-PB conditional rules: only COMMERCIAL bookings may carry (and must
     // carry) organization details. Residential bookings must not send them,
@@ -172,7 +200,25 @@ const bookingCreateSchema = z
                     });
                 }
             }
+            // Number of premises/units is meaningful only for commercial
+            // properties — a residential booking must not carry it.
+            if (data.unitsCount !== null && data.unitsCount !== undefined) {
+                ctx.addIssue({
+                    code: "custom",
+                    path: ["unitsCount"],
+                    message: "Number of premises/units applies only to Building/Society/School/Company bookings.",
+                });
+            }
             return;
+        }
+        // Commercial premises type comes from orgType — a residential
+        // property type must not be attached to a commercial booking.
+        if (data.propertyType !== null && data.propertyType !== undefined) {
+            ctx.addIssue({
+                code: "custom",
+                path: ["propertyType"],
+                message: "Residential property type applies only to Home/Bungalow bookings.",
+            });
         }
         if (!data.orgName) {
             ctx.addIssue({
@@ -199,4 +245,5 @@ module.exports = {
     SERVICE_AREA_CITIES,
     BOOKING_MODES,
     ORG_TYPES,
+    PROPERTY_TYPES,
 };
