@@ -361,6 +361,7 @@
         if (els.itemsContainer && els.itemsContainer.children.length === 0) {
             els.itemsContainer.appendChild(itemRow());
         }
+        renderBookingContext(null);
         updateCreateTotals();
     }
 
@@ -1256,6 +1257,7 @@
         els.subtotalLabel = document.getElementById("create-subtotal");
         els.totalLabel = document.getElementById("create-total");
         els.createSaveBtn = document.getElementById("create-save");
+        els.createContext = document.getElementById("create-booking-context");
 
         els.quotationModal = document.getElementById("quotation-modal");
         els.quotationBody = document.getElementById("quotation-body");
@@ -1270,11 +1272,79 @@
        `quotations.html?bookingId=<id>` opens the create form with the booking
        pre-filled. Prefill is convenience only: the server still validates the
        booking on create, so a hand-edited id cannot bypass any check. */
+    /* Phase G3: show the booking's confirmed details (read-only) so the admin
+       never re-enters what the quotation will pull from the booking anyway.
+       Nothing is editable here and nothing is invented — empty fields are
+       simply omitted. */
+    function modeLabel(mode) {
+        return mode === "commercial" ? "Building / Society / School / Company" : "Home / Bungalow";
+    }
+
+    function propertyTypeLabel(t) {
+        var labels = { "1rk": "1 RK", "1bhk": "1 BHK", "2bhk": "2 BHK", "3bhk": "3 BHK", bungalow: "Bungalow", other: "Other" };
+        return labels[t] || (t ? String(t) : "");
+    }
+
+    function renderBookingContext(b) {
+        var box = els.createContext;
+        if (!box) return;
+        box.textContent = "";
+        if (!b) {
+            box.hidden = true;
+            return;
+        }
+        var dl = document.createElement("dl");
+        dl.className = "admin-detail-list";
+        function row(label, value) {
+            if (value === undefined || value === null || value === "") return;
+            var r = document.createElement("div");
+            r.className = "admin-detail-row";
+            r.appendChild(G.textEl("dt", "admin-detail-label", label));
+            r.appendChild(G.textEl("dd", "admin-detail-value", String(value)));
+            dl.appendChild(r);
+        }
+        row(
+            "Booking type",
+            modeLabel(b.booking_mode) +
+                (b.requires_quotation ? " — quotation required" : " — direct service (no quotation required)")
+        );
+        row("Organization / Building / Society", b.org_name);
+        if (b.org_type) row("Premises type", orgTypeLabel(b.org_type));
+        row("Contact person", b.org_contact_name);
+        row("Premises / units", b.units_count);
+        if (b.property_type) row("Property type", propertyTypeLabel(b.property_type));
+        row("Customer name", b.name);
+        row("Phone", b.phone);
+        row("Email", b.email);
+        row("Service", G.serviceName(b.service));
+        row("Service address", b.address);
+        row("Area / locality", b.locality);
+        row("City", b.city);
+        row("Pincode", b.pincode);
+        box.appendChild(dl);
+        box.hidden = false;
+    }
+
+    function loadBookingContext(bookingId) {
+        if (!bookingId) {
+            renderBookingContext(null);
+            return;
+        }
+        G.adminFetch("/api/admin/bookings/" + encodeURIComponent(bookingId))
+            .then(function (res) {
+                renderBookingContext(res.ok && res.data && res.data.booking ? res.data.booking : null);
+            })
+            .catch(function () {
+                renderBookingContext(null);
+            });
+    }
+
     function prefillFromQuery() {
         var bookingId = G.bookingIdFromQuery();
         if (!bookingId) return false;
         openCreate();
         if (els.bookingIdInput) els.bookingIdInput.value = String(bookingId);
+        loadBookingContext(bookingId);
         var firstDesc = els.itemsContainer && els.itemsContainer.querySelector(".quote-item-description");
         if (firstDesc) firstDesc.focus();
         return true;
@@ -1321,6 +1391,12 @@
             });
         }
         if (els.discountInput) els.discountInput.addEventListener("input", updateCreateTotals);
+        if (els.bookingIdInput) {
+            els.bookingIdInput.addEventListener("change", function () {
+                var id = Number(els.bookingIdInput.value);
+                loadBookingContext(Number.isInteger(id) && id > 0 ? id : null);
+            });
+        }
 
         if (els.quotationClose) els.quotationClose.addEventListener("click", closeQuotation);
         if (els.createModal) {

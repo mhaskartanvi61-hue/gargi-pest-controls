@@ -785,6 +785,41 @@ test("admin.css: workflow styles exist", () => {
     if (!adminCss.includes(".admin-workflow")) throw new Error(".admin-workflow missing");
     if (!adminCss.includes(".admin-workflow__row")) throw new Error(".admin-workflow__row missing");
 });
+test("dashboard JS: quotation action is gated by the server classification", () => {
+    const dash = read("js/admin-dashboard.js");
+    if (!dash.includes("b.requires_quotation")) throw new Error("server classification not used");
+    if (!dash.includes('"Create Quotation"')) throw new Error("Create Quotation action missing");
+    if (!dash.includes("quotations.html?bookingId=")) throw new Error("quotation handoff link missing");
+    if (!dash.includes('"Create Service Plan"')) throw new Error("service plan handoff missing");
+    if (!dash.includes("plans.html?bookingId=")) throw new Error("plan handoff link missing");
+    if (!dash.includes("Direct service booking")) throw new Error("direct-workflow indicator missing");
+});
+test("dashboard JS: workflow statuses use 'Not created' (no invented status names)", () => {
+    const dash = read("js/admin-dashboard.js");
+    const n = dash.split('"Not created"').length - 1;
+    if (n < 4) throw new Error("expected 4 'Not created' states, found " + n);
+});
+test("admin.css: workflow action styles exist", () => {
+    if (!adminCss.includes(".admin-workflow-actions")) throw new Error(".admin-workflow-actions missing");
+});
+test("backend: booking workflow classification is server-side and reusable", () => {
+    const f = "backend/src/services/booking-workflow.service.js";
+    if (!exists(f)) throw new Error("classification helper missing");
+    const svc = read(f);
+    if (!svc.includes("requiresQuotation")) throw new Error("requiresQuotation missing");
+    if (!svc.includes("workflowFor")) throw new Error("workflowFor missing");
+    if (!svc.includes('"commercial"')) throw new Error("commercial rule missing");
+    const admin = read("backend/src/services/admin-booking.service.js");
+    if (!admin.includes("requiresQuotation")) throw new Error("admin service does not classify rows");
+});
+test("quotations page: create modal shows the booking context (G3)", () => {
+    const html = read("admin/quotations.html");
+    if (!html.includes('id="create-booking-context"')) throw new Error("context container missing");
+    const js = read("js/admin-quotations.js");
+    if (!js.includes("loadBookingContext")) throw new Error("context loader missing");
+    if (!js.includes("renderBookingContext")) throw new Error("context renderer missing");
+    if (!js.includes("/api/admin/bookings/")) throw new Error("booking detail fetch missing");
+});
 
 console.log("== Phase G3: quotation expiry visibility (admin) ==");
 test("admin-quotations.js: sent-but-lapsed quotations are flagged", () => {

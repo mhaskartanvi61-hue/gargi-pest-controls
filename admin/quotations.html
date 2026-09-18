@@ -102,6 +102,9 @@
                         <input type="number" id="create-booking-id" min="1" step="1" required aria-describedby="create-booking-help">
                         <p class="admin-help" id="create-booking-help">The quotation uses the customer and service details already stored in this booking.</p>
 
+                        <!-- Phase G3: read-only booking context (populated by JS) -->
+                        <div class="admin-detail-list" id="create-booking-context" hidden></div>
+
                         <label for="create-issue-date">Issue date</label>
                         <input type="date" id="create-issue-date">
 

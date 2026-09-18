@@ -21,6 +21,7 @@
  */
 
 const { enqueueNotification: defaultEnqueueNotification } = require("./notification.service");
+const { requiresQuotation, workflowFor } = require("./booking-workflow.service");
 
 /**
  * Allowed outgoing transitions per status. The backend is the authority —
@@ -90,6 +91,10 @@ function serializeBookingRow(row) {
         const d = String(out.confirmed_date.getDate()).padStart(2, "0");
         out.confirmed_date = `${y}-${m}-${d}`;
     }
+    // Phase G1: the workflow classification travels with every admin row so
+    // the dashboard never has to (and never may) decide it client-side.
+    out.requires_quotation = requiresQuotation(out);
+    out.workflow = workflowFor(out);
     return out;
 }
 

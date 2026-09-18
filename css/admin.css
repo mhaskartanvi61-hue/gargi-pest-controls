@@ -946,6 +946,27 @@ a {
     text-align: right;
 }
 
+/* Phase G2/G6: workflow-aware action area in the booking detail modal. */
+.admin-workflow-actions {
+    margin-top: 1.25rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.6rem;
+}
+
+.admin-workflow-actions h3 {
+    flex: 1 1 100%;
+    margin: 0;
+}
+
+.admin-workflow-actions .admin-help {
+    flex: 1 1 100%;
+    margin: 0;
+}
+
 /* Phase G3: quotation expiry indicator (text + badge, never colour-only). */
 .admin-valid-until {
     display: inline-flex;

@@ -427,10 +427,10 @@
         var invoices = b.invoices || [];
         var plans = b.service_plans || [];
         var rows = [
-            ["Quotation", latestQuote ? quotationStatusLabel(latestQuote.status) + (isQuotationExpired(latestQuote) ? " (expired)" : "") : "None"],
-            ["Payment", b.payment ? paymentStatusLabel(b.payment.status) : "None"],
-            ["Invoice", invoices.length ? invoiceStatusLabel(invoices[0].status) : "None"],
-            ["Service plan", plans.length ? planStatusLabel(plans[0].status) : "None"],
+            ["Quotation", latestQuote ? quotationStatusLabel(latestQuote.status) + (isQuotationExpired(latestQuote) ? " (expired)" : "") : "Not created"],
+            ["Payment", b.payment ? paymentStatusLabel(b.payment.status) : "Not created"],
+            ["Invoice", invoices.length ? invoiceStatusLabel(invoices[0].status) : "Not created"],
+            ["Service plan", plans.length ? planStatusLabel(plans[0].status) : "Not created"],
         ];
         var dl = document.createElement("dl");
         dl.className = "admin-workflow";
@@ -442,6 +442,62 @@
             dl.appendChild(row);
         });
         return dl;
+    }
+
+    /* Phase G2/G6: workflow-aware actions. `requires_quotation` is decided by
+       the SERVER (booking-workflow.service.js) — the UI only reflects it:
+         commercial/institutional → Create Quotation (when none exists) → send
+                                    → customer accepts → payment → invoice
+         residential (home/bungalow) → direct service (no quotation step)
+       Service-plan creation reuses the existing P5 flow in every case. */
+    function gotoButton(label, href) {
+        var btn = G.textEl("button", "admin-btn admin-btn--small", label);
+        btn.type = "button";
+        btn.addEventListener("click", function () {
+            window.location.href = href;
+        });
+        return btn;
+    }
+
+    function workflowActions(b) {
+        var box = document.createElement("div");
+        box.className = "admin-workflow-actions";
+        box.appendChild(G.textEl("h3", "", "Workflow"));
+
+        var hasQuotation = (b.quotations || []).length > 0;
+        var hasPlan = (b.service_plans || []).length > 0;
+
+        if (b.requires_quotation) {
+            box.appendChild(
+                G.textEl(
+                    "p",
+                    "admin-help",
+                    "Commercial/institutional booking — create a quotation and send it for customer acceptance before payment."
+                )
+            );
+            box.appendChild(
+                hasQuotation
+                    ? gotoButton("Open Quotations", "quotations.html")
+                    : gotoButton("Create Quotation", "quotations.html?bookingId=" + encodeURIComponent(b.id))
+            );
+        } else {
+            box.appendChild(
+                G.textEl(
+                    "p",
+                    "admin-help",
+                    "Direct service booking (home / bungalow) — no quotation step is required. Confirm the service, then use the existing payment workflow if applicable."
+                )
+            );
+        }
+
+        // Phase G6: service-plan handoff through the existing P5 system.
+        box.appendChild(
+            hasPlan
+                ? gotoButton("Open Service Plans", "plans.html")
+                : gotoButton("Create Service Plan", "plans.html?bookingId=" + encodeURIComponent(b.id))
+        );
+
+        return box;
     }
 
     function renderDetail(b) {
@@ -508,11 +564,22 @@
         dl.appendChild(detailRow("Quotations", quotationsNode(b.quotations)));
 
         // Phase G2: end-to-end workflow visibility + linked invoices/plans.
+        dl.appendChild(
+            detailRow(
+                "Required flow",
+                b.requires_quotation
+                    ? "Quotation → Payment → Invoice → Service Plan"
+                    : "Direct service → Payment → Invoice → Service Plan"
+            )
+        );
         dl.appendChild(detailRow("Workflow", workflowSummaryNode(b)));
         dl.appendChild(detailRow("Invoices", invoicesNode(b.invoices)));
         dl.appendChild(detailRow("Service plans", servicePlansNode(b.service_plans)));
 
         body.appendChild(dl);
+
+        // Phase G2/G6: workflow-aware actions (server-classified).
+        body.appendChild(workflowActions(b));
 
         // Status management (backend is the authority; only VALID next
         // lifecycle steps are offered).
