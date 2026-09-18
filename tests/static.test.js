@@ -466,6 +466,26 @@ test("no placeholder domain in public files (robots/sitemap)", () => {
     if (/example\.com/i.test(read("robots.txt"))) throw new Error("example.com in robots.txt");
 });
 
+console.log("== Phase E: about us owner section ==");
+const aboutPage = read("about.html");
+test("about: no misleading 'Follow Up' heading remains", () => {
+    if (/<h[1-6][^>]*>\s*Follow[\s-]?Up\s*<\/h[1-6]>/i.test(aboutPage)) throw new Error("Follow Up heading remains");
+    if (/Follow-up support after every treatment/i.test(aboutPage)) throw new Error("old follow-up line remains");
+});
+test("about: post-service wording preserved (from a76ea49)", () => {
+    if (!aboutPage.includes("Post-Service Support")) throw new Error("post-service support heading missing");
+    if (!aboutPage.includes("Post-treatment guidance and support after every service")) throw new Error("post-treatment guidance line missing");
+});
+test("about: owner section present without an invented identity", () => {
+    if (!aboutPage.includes('id="owner"')) throw new Error("owner section missing");
+    if (!aboutPage.includes("About the Owner")) throw new Error("owner heading missing");
+    if (/\b\d+\+?\s*years?\b/i.test(aboutPage)) throw new Error("unverified years-of-experience claim");
+    if (/\b(certified|accredited|award-winning|certification)\b/i.test(aboutPage)) throw new Error("unverified credential claim");
+});
+test("about: official logo still used", () => {
+    if (!aboutPage.includes("images/logo/gargilogo.jpeg")) throw new Error("official logo missing");
+});
+
 console.log("\n" + passed + " passed, " + failed + " failed");
 if (failures.length) {
     console.log("FAILURES:\n" + failures.join("\n"));
