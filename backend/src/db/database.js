@@ -18,7 +18,17 @@ function getPool() {
         throw err;
     }
     if (!pool) {
-        pool = new Pool({ connectionString: env.databaseUrl });
+        // Parse DATABASE_URL manually so passwords containing URL-special
+        // characters (e.g. '@', ':', '/') are decoded correctly. The `pg`
+        // library's connectionString parser mis-handles such passwords.
+        const u = new URL(env.databaseUrl);
+        pool = new Pool({
+            user: decodeURIComponent(u.username),
+            password: decodeURIComponent(u.password),
+            host: u.hostname,
+            port: u.port ? parseInt(u.port, 10) : 5432,
+            database: u.pathname.replace(/^\//, ""),
+        });
     }
     return pool;
 }

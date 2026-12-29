@@ -1,22 +1,32 @@
-/* Gargi Pest Controls — frontend configuration.
-   Change API_BASE_URL here (or set window.GPC_API_BASE_URL before this
-   script loads) when deploying the backend to a different host. */
-(function () {
-    "use strict";
-    window.GPC_API_BASE_URL = window.GPC_API_BASE_URL || "http://localhost:5000";
+/* ==========================================================================
+   Gargi Pest Controls — Frontend Configuration (placeholders)
+   ========================================================================== */
 
-    /* V4-P2 quotation print header — CONFIGURATION PLACEHOLDERS.
-       None of these values are invented: fill them in when the real business
-       details are finalized. Left empty, the quotation print view simply
-       OMITS those fields (no placeholders, nothing invented). */
-    window.GPC_QUOTATION_BUSINESS = {
-        name: "Gargi Pest Controls",
-        tagline: "Professional Pest Management Services",
-        address: "",          // real business address — NOT yet finalized
-        phone: "",            // real business phone — NOT yet finalized
-        email: "",            // real business email — NOT yet finalized
-        website: "",          // real website — NOT yet finalized
-        registration: "",     // GST/registration if applicable — NOT yet finalized
-        paymentTerms: "",     // e.g. "50% advance, balance on service" — NOT yet finalized
-    };
-})();
+/* ---------- Phone / WhatsApp numbers ----------
+   Replace the placeholder values below with the actual mobile numbers
+   before going live.  These are the only places you need to edit.
+========================================================================== */
+
+ /* Calling number used by all tel: links.
+    Format: +919833211985  (10-digit Indian number without leading zero)
+    Example (to replace): +919833211985 */
+window.GPC_CONFIG = window.GPC_CONFIG || {};
+
+window.GPC_CONFIG.callingNumber = '+919833211985';
+window.GPC_CONFIG.callNumber = window.GPC_CONFIG.callingNumber;
+window.GPC_CONFIG.phoneNumber = window.GPC_CONFIG.callingNumber;
+window.GPC_CONFIG.CALL_NUMBER = window.GPC_CONFIG.callingNumber;
+window.GPC_CONFIG.PHONE_NUMBER = window.GPC_CONFIG.callingNumber;
+
+/* WhatsApp number used by all wa.me links.
+    Format: 919833211985  (digits only, without + or spaces)
+    The pre-filled message is appended automatically.
+    Example (to replace): 9833211985 */
+window.GPC_CONFIG.whatsappNumber = '919833211985';
+window.GPC_CONFIG.whatsAppNumber = window.GPC_CONFIG.whatsappNumber;
+window.GPC_CONFIG.WHATSAPP_NUMBER = window.GPC_CONFIG.whatsappNumber;
+
+/* Pre-filled WhatsApp message (keep as‑is; do not URL‑encode the
+   user‑visible part — the library will encode it). */
+window.GPC_CONFIG.whatsappMessage =
+  'Hello%2C%20I%20need%20pest%20control%20services.%20Please%20share%20the%20details.';
