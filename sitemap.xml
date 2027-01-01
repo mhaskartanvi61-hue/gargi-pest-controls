@@ -1,24 +1,24 @@
+
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Deploy note: replace each {{SITE_URL}} with the production base URL (e.g., https://yourdomain.com or https://username.github.io/repo) -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-    <url>
-        <loc>{{SITE_URL}}/</loc>
-        <changefreq>monthly</changefreq>
-        <priority>1.0</priority>
-    </url>
-    <url>
-        <loc>{{SITE_URL}}/services.html</loc>
-        <changefreq>monthly</changefreq>
-        <priority>0.9</priority>
-    </url>
-    <url>
-        <loc>{{SITE_URL}}/about.html</loc>
-        <changefreq>monthly</changefreq>
-        <priority>0.7</priority>
-    </url>
-    <url>
-        <loc>{{SITE_URL}}/contact.html</loc>
-        <changefreq>monthly</changefreq>
-        <priority>0.8</priority>
-    </url>
+  <url>
+    <loc>https://mhaskartanvi61-hue.github.io/gargi-pest-controls/</loc>
+    <changefreq>monthly</changefreq>
+    <priority>1.0</priority>
+  </url>
+  <url>
+    <loc>https://mhaskartanvi61-hue.github.io/gargi-pest-controls/services.html</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.9</priority>
+  </url>
+  <url>
+    <loc>https://mhaskartanvi61-hue.github.io/gargi-pest-controls/about.html</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.7</priority>
+  </url>
+  <url>
+    <loc>https://mhaskartanvi61-hue.github.io/gargi-pest-controls/contact.html</loc>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
 </urlset>
