@@ -42,6 +42,13 @@ All phone and WhatsApp numbers are centralized in `js/config.js`:
 
 The `initPhoneLinks()` function in `js/script.js` drives all `tel:` and `wa.me` links at runtime.
 
+### Config structure
+
+The config object has three properties:
+- `callingNumber` — used by all `tel:` links
+- `whatsappNumber` — used by all `wa.me` links
+- `whatsappMessage` — pre-filled message for WhatsApp links
+
 ## Tests
 
 - `tests/static.test.js` — static file and markup checks (Node.js, no dependencies).
@@ -56,6 +63,14 @@ Run browser tests (requires Chrome):
 ```bash
 node tests/browser.test.js
 ```
+
+### Recent improvements
+
+- **config.js cleaned up**: Removed redundant aliases (`callNumber`, `phoneNumber`, `CALL_NUMBER`, `PHONE_NUMBER`, `WHATSAPP_NUMBER`, `whatsAppNumber`). Only three properties remain: `callingNumber`, `whatsappNumber`, `whatsappMessage`.
+- **Dead CSS removed**: Styling for obsolete booking form and payment placeholder has been removed from `css/style.css` while preserving all visual appearance.
+- **Open Graph metadata added**: All pages now include `og:title`, `og:description`, `og:type`, and `og:image` tags for better social sharing.
+- **Canonical URLs added**: Each page has a `<link rel="canonical" href="...">` tag to prevent duplicate content issues.
+- **Splash screen animation**: Retained as a progressive enhancement (session guard, reduced-motion skip, hash-landing skip).
 
 ## Architecture
 

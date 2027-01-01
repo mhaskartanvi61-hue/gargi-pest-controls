@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Deploy note: replace {{SITE_URL}} with the real production domain when the domain is finalized. -->
+<!-- Deploy note: replace each {{SITE_URL}} with the production base URL (e.g., https://yourdomain.com or https://username.github.io/repo) -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
     <url>
         <loc>{{SITE_URL}}/</loc>
